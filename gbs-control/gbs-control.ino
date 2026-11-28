@@ -8259,11 +8259,18 @@ static void syncPulseTrackLoop()
                               byHand, gSyncPulseTrack.dark(), l);
         else logPrintf(LC_SYNC, LL_INFO, PSTR("sync limit: automatic (sync pulse %u, limit now %u)"), gSyncPulseTrack.dark(), l);
     }
-    if (!sd) {   // a short sync loss keeps the limit the console's modes share, a lost source forgets all
+    // A short sync loss keeps the limit the console's modes share, a lost source forgets all. The dark pulse is a hint
+    // for a short loss only (a console's reset: under 0.2 s measured); after a longer one another source may follow.
+    static const uint16_t kSyncLostHintMs = 500;
+    static uint32_t lostSince = 0;
+    if (!sd) {
         if (rto->sourceDisconnected || !rto->boardHasPower || rto->isInLowPowerMode) gSyncPulseTrack.reset();
         else gSyncPulseTrack.lost();
+        if (!lostSince) lostSince = ms | 1;
+        else if (ms - lostSince > kSyncLostHintMs) gSyncPulseTrack.forgetLostPulse();
         return;
     }
+    lostSince = 0;
     uint16_t hsLow = GBS::STATUS_SYNC_PROC_HLOW_LEN::read();
     // another mode's width counts when a second read agrees: a read across the vertical interval gives a mixed value
     if (!syncModeChangeGrace() && gSyncPulseTrack.otherMode(hsLow) &&

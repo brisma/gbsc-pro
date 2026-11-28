@@ -335,6 +335,47 @@ void test_equalizing_pulses_are_seen_on_a_bright_picture(void) {
     TEST_ASSERT_EQUAL_UINT8(SyncPulseTrack::EQ_SEEN, t.equalizing());
 }
 
+// A Mega Drive's white logo as recorded: the equalizing pulses show in runs of 6 to 15 alike, then the picture fades
+// and the next half read is some counts off. They were seen in that window: the kind stays.
+void test_equalizing_pulses_seen_early_in_a_window_count_for_it(void) {
+    SyncPulseTrack t;
+    for (int i = 0; i < 4; i++) t.update(231);
+    for (int i = 0; i < 2000; i++) t.update(i % 40 ? 231 : 113);     // dark: seen
+    TEST_ASSERT_EQUAL_UINT8(SyncPulseTrack::EQ_SEEN, t.equalizing());
+    int halves = 0;
+    for (int i = 0; i < 4000; i++) {
+        uint16_t s = 245;
+        if (i % 50 == 0) s = ++halves % 7 ? 125 : 131;                // 6 alike, then one 6 counts wider
+        t.update(s);
+        TEST_ASSERT_NOT_EQUAL(SyncPulseTrack::EQ_NONE, t.equalizing());
+    }
+}
+
+// The reset button of a Mega Drive breaks the sync for a moment while its logo is white (recorded: dark pulse 231,
+// 246 on the logo). The pulse that comes back a little wider is the same mode on a bright picture, not a new dark
+// pulse: the limit stays over the widened equalizing pulses.
+void test_a_short_loss_on_a_bright_picture_keeps_the_dark_pulse(void) {
+    SyncPulseTrack t;
+    feed(t, 231, 10);
+    TEST_ASSERT_EQUAL_UINT16(121, t.limit());
+    t.lost();
+    feed(t, 246, kSyncTrackRun);
+    TEST_ASSERT_EQUAL_UINT16(231, t.dark());
+    TEST_ASSERT_EQUAL_UINT16(231 / 2 + 15 + kSyncLimitMargin, t.limit());
+    feed(t, 231, 6);
+    TEST_ASSERT_EQUAL_UINT16(121, t.limit());
+    t.lost();
+    feed(t, 228, kSyncTrackRun);                                     // a little narrower: that is the dark pulse now
+    TEST_ASSERT_EQUAL_UINT16(228, t.dark());
+    t.reset();                                                       // a lost source forgets it
+    feed(t, 246, kSyncTrackRun);
+    TEST_ASSERT_EQUAL_UINT16(246, t.dark());
+    t.lost();                                                        // so does a long loss
+    t.forgetLostPulse();
+    feed(t, 260, kSyncTrackRun);
+    TEST_ASSERT_EQUAL_UINT16(260, t.dark());
+}
+
 void test_manual_limit_wins_over_the_source_kind(void) {
     SyncPulseTrack t = noEqTracker(189);
     t.setManual(110);
@@ -372,6 +413,8 @@ int main(int, char**) {
     RUN_TEST(test_a_sync_loss_makes_the_kind_unknown_again);
     RUN_TEST(test_stray_half_reads_are_not_equalizing_pulses);
     RUN_TEST(test_equalizing_pulses_are_seen_on_a_bright_picture);
+    RUN_TEST(test_equalizing_pulses_seen_early_in_a_window_count_for_it);
+    RUN_TEST(test_a_short_loss_on_a_bright_picture_keeps_the_dark_pulse);
     RUN_TEST(test_manual_limit_wins_over_the_source_kind);
     return UNITY_END();
 }

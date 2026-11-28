@@ -53,13 +53,16 @@ void SyncPulseTrack::countRead(uint16_t hsLow) {
         if (halfRef_ && d <= 3) { halves_++; halfRef_ = hsLow; }   // follows a picture that gets brighter
         else { halfRef_ = hsLow; halves_ = 1; }
     }
+    if (halves_ >= kSyncEqSeen) eqInWindow_ = true;
     if (halves_ >= kSyncEqSeen && eq_ != EQ_SEEN) {
         if (eq_ == EQ_NONE) last_ = 0;                  // another formula: the next limit is written whatever it is
         eq_ = EQ_SEEN; eqChanged_ = true;
     }
     if (reads_ >= kSyncEqWindow) {
-        if (halves_ < kSyncEqSeen && eq_ != EQ_NONE) { eq_ = EQ_NONE; eqChanged_ = true; last_ = 0; lineReset(); }
+        // the run may have been broken since: a fading picture moves the width of the next half read
+        if (!eqInWindow_ && eq_ != EQ_NONE) { eq_ = EQ_NONE; eqChanged_ = true; last_ = 0; lineReset(); }
         reads_ = halves_ = halfRef_ = 0;
+        eqInWindow_ = false;
     }
 }
 
@@ -111,7 +114,14 @@ uint16_t SyncPulseTrack::update(uint16_t hsLow) {
         newMode = !half && cand_ <= dark_ * 3u;
     }
     if (newMode) {
-        dark_ = now_ = cand_;
+        uint32_t c100 = (uint32_t)cand_ * 100u;
+        if (!dark_ && lostDark_ && c100 >= (uint32_t)lostDark_ * 97u && c100 <= (uint32_t)lostDark_ * 112u) {
+            dark_ = cand_ < lostDark_ ? cand_ : lostDark_;   // the mode before the short loss, maybe on a bright picture
+            now_ = cand_;
+        } else {
+            dark_ = now_ = cand_;
+        }
+        lostDark_ = 0;
         mode_ = true;
         lineReset();                                    // the trim stays: it is counted from half of the pulse
         // the limit of the mode before stays when it is inside this mode's window, else this mode's own

@@ -54,10 +54,13 @@ bool syncPulseReadsAgree(uint16_t first, uint16_t second);
 // pulses and stray readings are left out). update() returns the limit to write, 0 when it stays.
 class SyncPulseTrack {
 public:
-    void reset() { dark_ = now_ = cand_ = prev_ = last_ = keep_ = 0; run_ = 0; mode_ = false; sourceReset(); }
+    void reset() { dark_ = now_ = cand_ = prev_ = last_ = keep_ = lostDark_ = 0; run_ = 0; mode_ = false; sourceReset(); }
     // the pulse is not known for now, the limit to keep is; the kind of source has to show again (another console may
-    // be on the same cable): until then the limit every source takes
-    void lost() { dark_ = now_ = cand_ = prev_ = 0; run_ = 0; kindUnknown(); }
+    // be on the same cable): until then the limit every source takes. The dark pulse is remembered: a console's reset
+    // breaks the sync for a moment, often on a bright picture, and a pulse that comes back a little wider is that
+    // mode again, not a new dark pulse
+    void lost() { if (dark_) lostDark_ = dark_; dark_ = now_ = cand_ = prev_ = 0; run_ = 0; kindUnknown(); }
+    void forgetLostPulse() { lostDark_ = 0; }   // the loss lasted too long to be the same console's: no hint
     uint16_t update(uint16_t hsLow);
     // 0: no pulse known yet
     uint16_t limit() const {
@@ -88,6 +91,7 @@ private:
         if (eq_ == EQ_NONE) last_ = 0;                  // another formula: the next limit is written whatever it is
         if (eq_ != EQ_UNKNOWN) { eq_ = EQ_UNKNOWN; eqChanged_ = true; }
         reads_ = halves_ = halfRef_ = 0;
+        eqInWindow_ = false;
         lineReset();
     }
     void lineReset() { usual_ = lineCand_ = 0; lineRun_ = 0; lineReads_ = more_ = fewer_ = 0; }
@@ -95,6 +99,8 @@ private:
     uint16_t dark_ = 0, now_ = 0, cand_ = 0, prev_ = 0, last_ = 0, keep_ = 0, manual_ = 0;
     uint16_t reads_ = 0, halves_ = 0;          // this window's width reads, and the half-width ones of one same width
     uint16_t halfRef_ = 0;                     // that width
+    bool eqInWindow_ = false;                  // a run of kSyncEqSeen alike in this window
+    uint16_t lostDark_ = 0;                    // the dark pulse before a short sync loss
     uint16_t usual_ = 0, lineCand_ = 0, lineReads_ = 0, more_ = 0, fewer_ = 0;
     uint8_t lineRun_ = 0;
     uint8_t eq_ = EQ_UNKNOWN;
