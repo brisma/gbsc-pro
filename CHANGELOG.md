@@ -34,6 +34,13 @@ refer to brisma/gbsc-pro.
 - Adaptive Sync: the picture no longer shakes on a bright screen that fades (the white SEGA logo of a Mega Drive).
   The source was judged, for a moment, to have no equalizing pulses, and the limit fell under them; a short sync loss
   on a bright picture also made the limit start again from the widened pulse.
+- RGB SCART: a console that leaves its rate for a few seconds with a black screen and comes back (a PlayStation
+  at game start and between scenes) no longer makes the TV lose the picture twice: the 50/60 Hz change is followed
+  once a picture shows in the new rate, and nothing is loaded when the console goes back. A 50/60 switch with a
+  picture is followed at once; another console on the same SCART that sends composite video is still found.
+- HDMI converter: when the output rate moves too far from the one the converter locked on with the same resolution
+  (a PlayStation going from 50.00 to 49.76 Hz), the sync output is interrupted for a quarter of a second so that it
+  measures again, instead of leaving a strip of dirt at the bottom of the picture.
 - Memory: name tables and reason texts moved to flash, about 2 KB more free heap. (#84)
 - Web app: the source is named as on the TV menu and the OLED (1080i, 720p, 480p, 240p...) instead of the
   scaler's line count, so a 1080i source no longer reads "1124i" and a 640x480 VGA source reads 480p. (#89)

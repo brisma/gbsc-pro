@@ -16,6 +16,7 @@ extern runTimeOptions* rto;
 void settingsBroadcastStatusText(const char* key, const char* value);
 #include "../log/log.h"
 #include "../input/input-types.h"
+#include "../input/rate-hold.h"
 
 static StableLatch gLatch;
 static bool gPending = false;
@@ -138,7 +139,8 @@ void profileAutoloadTick()
     AutoloadSample s;
     s.input = uopt->activeInputType;
     s.signal = profileSignalPresent();
-    s.stageBusy = autoloadStageBusy(rto->applyPresetDoneStage);
+    // a rate change being held (rate-hold.h): the lines read are not the loaded table's signal
+    s.stageBusy = autoloadStageBusy(rto->applyPresetDoneStage) || rateHoldActive();
     uint8_t reg = profileRegModeOf(rto->videoStandardInput, rto->presetIsPalForce60);
     s.mode = profileSourceModeOf(reg, s.input, uopt->advI2P);
     s.lines = (s.signal && !s.stageBusy) ? profileSourceLines() : 0;   // no I2C read when it is not used

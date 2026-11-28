@@ -11,6 +11,7 @@
 #include "input-auto-device.h"
 #include "rgb-scart-judge.h"
 #include "input-identify.h"
+#include "rate-hold.h"
 #include "../ui/menu-device.h"
 #include "../ui/menu-strings.h"
 #include "../profiles/profile-autoload.h"
@@ -29,6 +30,7 @@ void tv5725ChannelContentLive(uint8_t mask, uint16_t out[3]);   // gbs-control.i
 void tv5725ChannelStatsLive(uint8_t mask, uint16_t level[3], uint16_t content[3]);   // ... 8-bit p50 levels too
 void goLowPowerWithInputDetection();                         // gbs-control.ino
 boolean getStatus16SpHsStable();                             // gbs-control.ino: the sync processor sees a stable HS
+void handleWiFi(boolean instant);                            // gbs-control.ino
 
 static InputAuto gAuto;
 static bool gBegun = false;
@@ -55,6 +57,8 @@ static bool gIdSelfRedetect = false;    // our own re-detection (release with G 
 static bool gIdMovePending = false;     // MOVE_COMPOSITE: listen stays until switchInputPath(AV) has run
 static bool gListenOn = false;          // listen (or the termination) actually requested from the ADV Controller
 static bool gListenWasOn = false;       // the encoder drove J4 in this acquisition: a switch to Component waits
+static uint32_t gHoldListenAt = 0, gHoldLockAt = 0;   // rate hold: the decoder listens with a table loaded
+static bool gHoldListen = false;
 static RjHint gHint;                    // RGB SCART fallback verdicts, still black after 20 s: "try Composite" once
 static uint32_t gTickHoldAt = 0;
 static bool gTickHold = false;          // the identification moved to Composite: absence waits kRejoinMs
@@ -601,7 +605,16 @@ static uint8_t sourceRateHz(uint8_t active) {
     uint8_t reg = profileRegModeOf(rto->videoStandardInput, rto->presetIsPalForce60);
     return reg == 1 ? 60 : reg == 2 ? 50 : 0;
 }
+static bool gHoldOtherSource = false;         // the rate hold saw another source on pin 20 (inputAutoHoldOtherSource)
 static void rateWatch(bool link, uint8_t active, uint32_t now) {
+    if (gHoldOtherSource) {
+        gHoldOtherSource = false;
+        if (link && gAuto.state() == IA_FOUND && gAuto.choice() == 0 && active == InputTypeRGBs) {
+            gRate.reset();                        // the watch below would start the same search a second later
+            gAuto.sourceChanged(now);
+            return;
+        }
+    }
     if (!link || gAuto.state() != IA_FOUND || gAuto.choice() != 0 || active != gRateInput) {
         gRate.reset();
         gRateInput = active;
@@ -656,7 +669,9 @@ static void returnWatch(bool link, uint8_t active, bool judging, uint32_t now) {
         if ((int32_t)(now - gReturnLookAt) >= 0) returnLook(now);
         return;
     }
-    bool sync = rto->noSyncCounter < 2;                         // one missed check is noise (as LogSyncReturn)
+    // one missed check is noise (as LogSyncReturn); a rate hold keeps the table through its own looks at pin 20,
+    // which move the ADC input for a moment: not a sync that went and came back
+    bool sync = rto->noSyncCounter < 2 || rateHoldActive();
     uint8_t mode = rto->videoStandardInput == 1 || rto->videoStandardInput == 2 ? rto->videoStandardInput : 0;
     if (!gReturn.feed(sync, mode, now)) return;
     logPrintf(LC_INPUT, LL_INFO, PSTR("%s: sync back after a %lu.%lu s gap, looking at the VGA connector"), inputLongName(active),
@@ -825,11 +840,68 @@ void inputAutoLoop() {
         uopt->inputChoice = 0;
         settingsBroadcastChange((uint8_t)SID_input_source);     // not saved: every start is Auto anyway
     }
-    advLinkSignalPollFast(link && (gAuto.state() == IA_SCANNING || inputIsDecoder(uopt->activeInputType)));
+    advLinkSignalPollFast(link && (gAuto.state() == IA_SCANNING || inputIsDecoder(uopt->activeInputType) || gHoldListen));
     if (gAuto.takeHintChanged() && gAuto.found() && gAuto.found() != uopt->inputLast) {
         uopt->inputLast = gAuto.found();                        // the scan hint (input.last), once per change
         saveUserPrefs();
         logPrintf(LC_INPUT, LL_DEBUG, PSTR("input.last = %s"), inputLongName(uopt->inputLast));
     }
     logTransitions(link, now);
+}
+
+// --- Rate hold: pin 20 looked at with a table loaded (the output stays as it is) ---------------------------------
+
+bool inputAutoPin20Lookable() {
+    return gBegun && gAuto.choice() == 0 && gAuto.state() == IA_FOUND && uopt->activeInputType == InputTypeRGBs &&
+           uopt->scanAv && hwHas(CAP_ADV) && advLinkCanListen();
+}
+
+void inputAutoHoldListen(bool on) {
+    if (on == gHoldListen) return;
+    gHoldListen = on;
+    advLinkSetListen(on);
+    advLinkSignalPollFast(on);
+    gHoldListenAt = on ? millis() : 0;
+    gHoldLockAt = 0;
+    if (on) gListenWasOn = true;                // the encoder drove the YPbPr input: a switch to Component waits
+    logPrintf(LC_INPUT, LL_INFO, PSTR("rate hold: listening on pin 20 %s"), on ? "on" : "off");
+}
+
+uint32_t inputAutoHoldLockedMs(uint32_t now) {
+    if (!gHoldListen) return 0;
+    const AdvSignal* g = freshReport();
+    bool after = g && (int32_t)(advLinkSignalAtMs() - gHoldListenAt) > 0;
+    const uint8_t want = ADV_SIG_POWERED | ADV_SIG_PRESENT | ADV_SIG_LOCK;
+    if (!after || (g->flags & want) != want) { if (after) gHoldLockAt = 0; return 0; }
+    if (!gHoldLockAt) gHoldLockAt = advLinkSignalAtMs() ? advLinkSignalAtMs() : 1;
+    return now - gHoldLockAt;
+}
+
+// Asked from the syncwatcher; the search starts in inputAutoLoop(), where a new scan makes the TV5725 detect again
+void inputAutoHoldOtherSource() { gHoldOtherSource = true; }
+
+bool inputAutoHoldPeek(uint16_t y[2], uint16_t wires[3]) {
+    // As the identification's look, with the loaded table's sampling: the ADC input alone moves to the YPbPr input
+    // the encoder drives while the decoder listens. The sync processor follows the ADC input: it gets
+    // kHoldSyncBackMs to hold the source again before the syncwatcher goes on
+    static const uint32_t kHoldSyncBackMs = 300;
+    // With the loaded table's sampling a black composite picture reads 13 to 18 (the clamp follows the RGB source)
+    static const uint16_t kHoldYMin = 48;
+    uint16_t s[3] = {0, 0, 0};
+    uint8_t sel = GBS::ADC_INPUT_SEL::read();
+    y[0] = y[1] = 0;
+    GBS::ADC_INPUT_SEL::write(0);
+    delay(kPeekSettleMs);
+    tv5725ChannelContent(2, s);
+    y[0] = s[1];
+    if (y[0] >= kHoldYMin) {
+        delay(kPeekAgainMs);
+        tv5725ChannelContent(2, s);
+        y[1] = s[1];
+    }
+    GBS::ADC_INPUT_SEL::write(sel);
+    delay(kPeekSettleMs);
+    tv5725ChannelContent(7, wires);
+    for (uint32_t t0 = millis(); millis() - t0 < kHoldSyncBackMs && !getStatus16SpHsStable();) { delay(10); handleWiFi(0); }
+    return y[1] >= kHoldYMin && rjWiresAfterLook(wires) == RW_FLAT;
 }

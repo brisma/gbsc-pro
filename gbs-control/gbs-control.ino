@@ -57,6 +57,7 @@ extern bool gSettingsPresetPending;   // pro/settings/settings-apply.cpp: preset
 #include "pro/clock/frame-lock-fails.h"
 #include "pro/input/sync-pulse.h"
 #include "pro/input/sync-source.h"
+#include "pro/input/rate-hold.h"
 #include "pro/input/rgb-scart-judge.h"
 #include "pro/picture/picture-color.h"
 
@@ -298,6 +299,7 @@ typedef FrameSyncManager<GBS, FrameSyncAttrs> FrameSync;
 
 static uint8_t si5351Reg(uint8_t reg);
 static void si5351RegWrite(uint8_t reg, uint8_t val);
+static void rateHoldOver(bool beforeLoad);
 static uint32_t si5351WaitLock();
 
 // The line the PRO's HDMI converter samples, when the preset just loaded was made that long for it (converterLineStep):
@@ -309,8 +311,11 @@ static bool converterLineActive()
            GBS::VDS_HSYNC_RST::read() == gConverterLine.total;
 }
 
+// The clock the HDMI converter last locked on (0: a table is loading, the next rate match records it)
+static uint32_t gConverterLockHz = 0;
 void externalClockGenResetClock()
 {
+    gConverterLockHz = 0;
     if (!rto->extClockGenDetected) {
         return;
     }
@@ -377,6 +382,7 @@ void externalClockGenResetClock()
                      (unsigned long)lockUs, retried ? " after a PLL reset" : (lockUs ? "" : " (not locked)"), si5351Reg(0x01));
 }
 
+static const uint16_t kSyncOutBlipMs = 250;   // cleared the dirt at every try; 100 ms not judged
 void externalClockGenSyncInOutRate()
 {
     fsDebugPrintf("externalClockGenSyncInOutRate()\n");
@@ -425,6 +431,23 @@ void externalClockGenSyncInOutRate()
     setExternalClockGenFrequencySmooth((sfr / ofr) * rto->freqExtClockGen);
 
     int32_t diff = rto->freqExtClockGen - old;
+    // The Pro's HDMI converter keeps the timing it measured when it locked (a table load, or the sync output coming
+    // back) and holds the picture only in a narrow band of output rate around it: measured clean at +0.10 % and
+    // -0.26 %, rows of dirt under the picture at +0.16 % and -0.36 %, gone again once the rate is back inside. A
+    // console can leave the band with the table kept (a PlayStation: 50.00 Hz interlaced, 49.76 Hz progressive), so
+    // past the limits the sync output goes off for a moment and the converter measures again
+    // Frame lock moves the clock by itself (FrameSync::runFrequency): this check does not see it
+    uint32_t& converterLockHz = gConverterLockHz;
+    bool measureAgain = false;
+    if (rto->applyPresetDoneStage != 0 || !converterLockHz) {
+        converterLockHz = rto->freqExtClockGen;   // a table load: the sync output comes back on this clock
+    } else if (platformLinkHardware() && !platformYpbprOut(uopt->wantOutputComponent)) {
+        int32_t off = (int32_t)(rto->freqExtClockGen - converterLockHz);
+        // 0.35 % either way: the PlayStation's 0.48 % is caught, a 240p <-> 480i switch (0.26 %, never seen dirty on
+        // a Mega Drive at 60 Hz) is left alone; the band above was measured on one table only (1080p at 50 Hz)
+        measureAgain = off > (int32_t)(converterLockHz / 285) || off < -(int32_t)(converterLockHz / 285);
+        if (measureAgain) converterLockHz = rto->freqExtClockGen;
+    }
 
     SerialM.print(F("source Hz: "));
     SerialM.print(sfr, 5);
@@ -437,6 +460,13 @@ void externalClockGenSyncInOutRate()
     SerialM.print(diff);
     SerialM.println(F(")"));
     delay(1);
+    if (measureAgain) {
+        logPrintf(LC_SYNC, LL_INFO, PSTR("output rate out of the HDMI converter's band with the table kept: sync output off for %u ms, it measures again"),
+                  (unsigned)kSyncOutBlipMs);
+        GBS::PAD_SYNC_OUT_ENZ::write(1);
+        for (uint32_t t0 = millis(); millis() - t0 < kSyncOutBlipMs;) { delay(10); handleWiFi(0); }
+        GBS::PAD_SYNC_OUT_ENZ::write(0);
+    }
 }
 
 void externalClockGenDetectAndInitialize()
@@ -802,6 +832,7 @@ void setResetParameters()
 {
     logTagNext(LC_GBS, inputAutoQuietRound() ? LL_DEBUG : LL_INFO);   // every scan round repeats it
     SerialM.println(F("<reset>"));
+    rateHoldOver(false);   // the source or the path is leaving: nothing is held any more
     rto->videoStandardInput = 0;
     rto->videoIsFrozen = false;
     rto->applyPresetDoneStage = 0;
@@ -5947,6 +5978,92 @@ void startWire()
     //Wire.setClock(700000);
 }
 
+// A 50 <-> 60 Hz change on RGB SCART is followed once a picture shows in the new rate, on the wires or on pin 20
+// alone; while both are black the loaded table and the output rate stay (pro/input/rate-hold.h)
+static RateHold gRateHold;
+static bool gRateHoldListens = false;
+static bool gRateChanging = false;   // the syncwatcher sees the other rate right now, held or not decided yet
+bool rateHoldActive() { return gRateHold.holding() || gRateChanging; }
+static bool rateHoldEligible(uint8_t detectedVideoMode)
+{
+    return rateHoldChange(rto->videoStandardInput, detectedVideoMode) && uopt->activeInputType == InputTypeRGBs &&
+           uopt->presetPreference != 10 && rjPathMeasurable(rto->videoStandardInput, rto->outModeHdBypass);
+}
+static void rateHoldOver(bool beforeLoad)
+{
+    gRateChanging = false;
+    if (gRateHoldListens) {
+        inputAutoHoldListen(false);
+        gRateHoldListens = false;
+        // a table is about to load: the termination is off first, its ADC offsets must not take the raised G. The
+        // STATE leaves from the link's own loop, so it is sent and confirmed here
+        if (beforeLoad) advLinkStateConfirmed(250);
+    }
+    gRateHold.reset();
+}
+static bool rateHoldStep(uint8_t detectedVideoMode)
+{
+    if (!rateHoldEligible(detectedVideoMode)) {
+        if (gRateHold.holding()) rateHoldOver(true);
+        return false;
+    }
+    unsigned hz = detectedVideoMode == 1 ? 60 : 50;
+    uint32_t now = millis();
+    if (gRateHold.listenWanted() && inputAutoPin20Lookable()) {
+        if (!gRateHoldListens) { inputAutoHoldListen(true); gRateHoldListens = true; }
+        if (gRateHold.peekDue(inputAutoHoldLockedMs(now), now)) {
+            uint16_t y[2], w[3];
+            bool compositeOnly = inputAutoHoldPeek(y, w);
+            now = millis();
+            logPrintf(LC_SYNC, compositeOnly ? LL_INFO : LL_DEBUG, PSTR("rate hold: pin 20 Y content %u/%u, R/G/B %u/%u/%u (%s)"),
+                      (unsigned)y[0], (unsigned)y[1], (unsigned)w[0], (unsigned)w[1], (unsigned)w[2],
+                      compositeOnly ? "a picture on pin 20 alone" : "nothing to follow");
+            if (gRateHold.peek(compositeOnly, now) == RATE_FOLLOW) {
+                // No table for the RGB wires: they are black. The input search starts at once and ends the hold
+                // with its reset; the looks only run in Auto (inputAutoPin20Lookable)
+                logPrintf(LC_SYNC, LL_INFO, PSTR("rate hold: %u Hz, a picture on pin 20 and none on RGB after %lu ms: another source, searching the inputs"),
+                          hz, (unsigned long)gRateHold.heldMs(now));
+                inputAutoHoldOtherSource();
+            }
+            return true;
+        }
+    } else if (gRateHoldListens) {
+        inputAutoHoldListen(false);
+        gRateHoldListens = false;
+    }
+    if (!gRateHold.lookDue(now)) return true;
+    uint16_t c[3];
+    tv5725ChannelContent(7, c);
+    freezeVideo();   // a table loaded by another path meanwhile (a profile, the resolution) starts the capture again
+    // Anything above flat wires is a picture here (black reads 0 or 1, a fade 8 and more): a change held by mistake
+    // freezes the picture, one followed by mistake only loads a table. While the decoder listens the termination
+    // couples pin 20 into G: B, or plenty on G
+    bool picture = gRateHoldListens ? rjPictureContentListening(c) : rjHintSeesPicture(c);
+    now = millis();
+    if (gRateHold.look(picture, now) == RATE_FOLLOW) {
+        logPrintf(LC_SYNC, LL_INFO, PSTR("rate hold: the source changed to %u Hz with a picture on RGB (%u/%u/%u): followed after %lu ms"),
+                  hz, (unsigned)c[0], (unsigned)c[1], (unsigned)c[2], (unsigned long)gRateHold.heldMs(now));
+        rateHoldOver(true);
+        return false;
+    }
+    if (gRateHold.takeFirstBlack())
+        logPrintf(LC_SYNC, LL_INFO, PSTR("rate hold: the source changed to %u Hz, black on RGB (%u/%u/%u): the table stays until a picture shows"),
+                  hz, (unsigned)c[0], (unsigned)c[1], (unsigned)c[2]);
+    else if (gRateHold.looks() % 16 == 0)
+        logPrintf(LC_SYNC, LL_DEBUG, PSTR("rate hold: %u Hz for %lu ms, R/G/B %u/%u/%u"), hz,
+                  (unsigned long)gRateHold.heldMs(now), (unsigned)c[0], (unsigned)c[1], (unsigned)c[2]);
+    return true;
+}
+
+// True = the loaded table is kept this pass. The sync is there, in the other rate: the passes without it at the
+// change are not a source going away (the input search and the syncwatcher count them)
+static bool rateHoldKeeps(uint8_t detectedVideoMode)
+{
+    bool keeps = rateHoldStep(detectedVideoMode);
+    if (keeps) rto->noSyncCounter = 0;
+    return keeps;
+}
+
 void runSyncWatcher()
 {
     if (!rto->boardHasPower) {
@@ -5961,6 +6078,7 @@ void runSyncWatcher()
     uint16_t thisStableLineCount = 0;
     uint8_t detectedVideoMode = getVideoMode();
     boolean status16SpHsStable = getStatus16SpHsStable();
+    gRateChanging = status16SpHsStable && rateHoldEligible(detectedVideoMode);
 
     if (rto->outModeHdBypass && status16SpHsStable) {
         if (videoStandardInputIsPalNtscSd()) {
@@ -6085,6 +6203,10 @@ void runSyncWatcher()
         rto->noSyncCounter++;
         rto->continousStableCounter = 0;
         lastVsyncLock = millis(); // best reset this
+        if (gRateHold.holding() && rto->noSyncCounter > 20) {   // the source went away meanwhile: an ordinary loss
+            logPrintf(LC_SYNC, LL_INFO, PSTR("rate hold: the sync went after %lu ms: over"), (unsigned long)gRateHold.heldMs(millis()));
+            rateHoldOver(false);
+        }
         if (rto->noSyncCounter == 1) {
             freezeVideo();
             return; // do nothing else
@@ -6283,7 +6405,9 @@ void runSyncWatcher()
             }
         }
 
-        if (newVideoModeCounter >= 8) {
+        if (newVideoModeCounter >= 8 && rateHoldKeeps(detectedVideoMode)) {
+            // black in the other rate: looked at again on the next passes
+        } else if (newVideoModeCounter >= 8) {
             uint8_t vidModeReadout = 0;
             logTagNext(LC_SYNC, LL_INFO);
             SerialM.print(F("\nFormat change:"));
@@ -6371,6 +6495,11 @@ void runSyncWatcher()
 
         rto->noSyncCounter = 0;
         newVideoModeCounter = 0;
+        if (gRateHold.holding()) {
+            logPrintf(LC_SYNC, LL_INFO, PSTR("rate hold: the source is back at %u Hz after %lu ms of black: nothing loaded"),
+                      rto->videoStandardInput == 1 ? 60u : 50u, (unsigned long)gRateHold.heldMs(millis()));
+            rateHoldOver(false);
+        }
 
         if (rto->continousStableCounter == 1 && !doFullRestore) {
             rto->videoIsFrozen = true; // ensures unfreeze
@@ -9338,6 +9467,10 @@ void loop()
 
     // syncwatcher polls SP status. when necessary, initiates adjustments or preset changes
     // the input search identifies an RGB SCART cable before its first preset: nothing loads meanwhile
+    if (rateHoldActive() && (rto->sourceDisconnected || !rto->syncWatcherEnabled || inputAutoHoldsSyncWatcher())) {
+        logPrintf(LC_SYNC, LL_INFO, PSTR("rate hold: the syncwatcher stopped: over"));
+        rateHoldOver(false);   // only the syncwatcher ends a hold: without it the hold would stay for good
+    }
     if (rto->sourceDisconnected == false && rto->syncWatcherEnabled == true && (millis() - lastTimeSyncWatcher) > 20 &&
         !inputAutoHoldsSyncWatcher()) {
         runSyncWatcher();

@@ -26,3 +26,10 @@ bool inputDetectAnyRgb();              // standard board in Auto: RGBS, RGsB and
 // mode with a wrong line count and a picture off centre
 bool inputRgbHvAllowed();
 bool inputAdvSourcePresent();          // S-Video/Composite: a fresh report says the decoder locks on a source
+// Rate hold (gbs-control.ino): the look at pin 20 while a table is loaded and the RGB wires are black
+bool inputAutoPin20Lookable();                  // Auto with Composite searched, on RGB SCART, an ADV Controller that listens
+void inputAutoHoldListen(bool on);              // the decoder listens on pin 20 (off: the termination goes with it)
+uint32_t inputAutoHoldLockedMs(uint32_t now);   // how long the decoder has held a lock on pin 20 (0: none yet)
+// One look: the composite picture (Y content twice), then the RGB wires. True: a picture on pin 20 and flat wires
+bool inputAutoHoldPeek(uint16_t y[2], uint16_t wires[3]);
+void inputAutoHoldOtherSource();                // the look found another source on pin 20: search again now
