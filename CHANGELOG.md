@@ -5,45 +5,53 @@ its flasher. Releases 1.0 to 1.3 were published by [RetroScaler](https://github.
 1.2.3 ADV CLI on they come from [brisma/gbsc-pro](https://github.com/brisma/gbsc-pro). Issue numbers without a link
 refer to brisma/gbsc-pro.
 
-## 3.0.0-beta4
+## 3.0.0-beta4 - 2026-12-01
+
+This beta is mostly about keeping the sync. Adaptive Sync now has three modes and looks for the right limit by itself
+on a console without equalizing pulses too, such as the SNES. On RGB SCART a 50/60 Hz change with a black screen no
+longer makes the TV lose the picture twice. There are also several fixes that came from your reports (1200p,
+Dreamcast on VGA, web app). You can update from 3.0.0-beta3 with System > Update > Check now or with the flasher; the
+ADV Controller stays the same.
+
+### Input
+- **Adaptive Sync** is now **Off**, **Auto** or **Manual**. **Auto** tells a source without equalizing pulses (a
+  SNES) from one with them and, for the first kind, looks for the short-pulse limit by itself from the line count:
+  a SNES 1CHIP with a SuperFX game shakes less than before (on the PRO, 75 ohm sync below keeps it steady).
+  **Manual** (Advanced) sets the limit by hand in Input > Sync limit; in Auto that row shows the limit in use.
+  Profiles and backups with Adaptive Sync on or off still read. (#86)
+- **RGB SCART**: a console that changes its rate for a few seconds with a black screen and then goes back (a
+  PlayStation at game start and between scenes) no longer makes the TV lose the picture twice. The 50/60 Hz change
+  is followed once a picture shows in the new rate, and nothing is loaded when the console goes back. A 50/60 switch
+  with a picture is followed at once, and another console on the same SCART that sends composite video is still
+  found.
+- PRO: the sync of an RGB SCART source comes from SCART pin 20, which is also the **AV jack** and carries no
+  termination unless **Input > 75 ohm sync** (Advanced, saved with the profile) is on. Some consoles are sensitive
+  to it: a Mega Drive can jump on white screens with a cable in the AV jack, a SNES 1CHIP with a SuperFX game can
+  shake with nothing there. If the picture jumps or shakes, turn on 75 ohm sync.
+
+### Output
+- PRO: **Output > Analog out (RGB / YPbPr) is gone** from the menus and the web app. It is the standard board's
+  analog port; on the PRO that output feeds the HDMI converter, so YPbPr left the screen without a picture. A PRO
+  that had it on YPbPr is back to RGB by itself. (#80)
+- **1200p with the clock generator** (every PRO has one): fine patterns such as dithering or one-pixel stripes no
+  longer show uneven columns and diagonal bands. Boards without a clock generator are unchanged. (#79)
 
 ### Fixed
-- PRO: Output > Analog out (RGB / YPbPr) is gone from the menus and the web app. It is the standard board's analog
-  port; on the PRO that output feeds the HDMI converter, so YPbPr left the screen without a picture. A PRO that had
-  it on YPbPr is back to RGB by itself. (#80)
-- 1200p with the clock generator (every PRO): fine patterns such as dithering or one-pixel stripes showed uneven
-  columns and diagonal bands. The PRO's HDMI converter samples 1920x1200 as 2080 pixels per line, and the 1200p lines
-  were 2188 (60 Hz) and 1749 (50 Hz) long; they are now 2080, with the same picture. Boards without a clock generator
-  keep the earlier lines. (#79)
-- Smooth scrolling with the clock generator: the log no longer shows "Error: trying to tune external clock frequency
-  while clock frequency uninitialized!" after each resolution change. Nothing was wrong: frame lock tried to start a
-  moment before the clock was set up for the new resolution; it now waits for it.
-- Profiles: a profile saved on another console no longer scrambles the picture of a VGA source (Dreamcast): scaling
-  is built from the normal values unless the profile was saved on that source. (#69)
-- Optimize WiFi: the memory clock of the resolution is now always compared with 144 MHz at power-on. Before, a
-  measurement just under the limit could leave the session on a much slower link (seen with a Dreamcast on VGA). (#69)
+- Adaptive Sync: a reading that falls across the vertical interval is no longer taken for a video mode change. It
+  happened several times a minute on the SNES and the Mega Drive, and each time the sync watcher paused for a moment.
+- Adaptive Sync: the picture no longer shakes on a bright screen that fades (the white SEGA logo of a Mega Drive).
+- PRO, HDMI converter: when the output rate moves too far at the same resolution (a PlayStation going from 50.00 to
+  49.76 Hz), the picture is interrupted for a quarter of a second instead of keeping a strip of dirt at the bottom.
+- Profiles: a profile saved on another console no longer scrambles the picture of a VGA source (Dreamcast). (#69)
+- Optimize WiFi: at power-on the memory clock is always compared with 144 MHz. Before, a measurement just under the
+  limit could leave the session on a much slower link (seen with a Dreamcast on VGA). (#69)
 - TV menu: after Profiles > Defaults on a VGA source the menu could stay squashed (wide, with half-height rows) until
   the next resolution change. (#69)
-- Adaptive Sync: a console's video mode change is taken only when two readings of the sync pulse agree. A reading that
-  fell across the vertical interval could look like another mode several times a minute (seen on the SNES and the
-  Mega Drive), and each one paused the sync watcher for a moment.
-- Adaptive Sync: Off, Auto and Manual. Auto now tells a source without equalizing pulses (a SNES) from one with them
-  and, for the first kind, finds the short-pulse limit by itself from the line count: a SNES 1CHIP with a SuperFX game
-  no longer moves up and down. Manual sets the limit by hand (Input > Sync limit, Advanced; the row shows the limit in
-  use in Auto). Profiles and backups with Adaptive Sync on or off still read. (#86)
-- Adaptive Sync: the picture no longer shakes on a bright screen that fades (the white SEGA logo of a Mega Drive).
-  The source was judged, for a moment, to have no equalizing pulses, and the limit fell under them; a short sync loss
-  on a bright picture also made the limit start again from the widened pulse.
-- RGB SCART: a console that leaves its rate for a few seconds with a black screen and comes back (a PlayStation
-  at game start and between scenes) no longer makes the TV lose the picture twice: the 50/60 Hz change is followed
-  once a picture shows in the new rate, and nothing is loaded when the console goes back. A 50/60 switch with a
-  picture is followed at once; another console on the same SCART that sends composite video is still found.
-- HDMI converter: when the output rate moves too far from the one the converter locked on with the same resolution
-  (a PlayStation going from 50.00 to 49.76 Hz), the sync output is interrupted for a quarter of a second so that it
-  measures again, instead of leaving a strip of dirt at the bottom of the picture.
+- Smooth scrolling with the clock generator: the log no longer shows "Error: trying to tune external clock frequency
+  while clock frequency uninitialized!" after each resolution change. Nothing was wrong.
 - Memory: name tables and reason texts moved to flash, about 2 KB more free heap. (#84)
-- Web app: the source is named as on the TV menu and the OLED (1080i, 720p, 480p, 240p...) instead of the
-  scaler's line count, so a 1080i source no longer reads "1124i" and a 640x480 VGA source reads 480p. (#89)
+- Web app: the source is named as on the TV menu and the OLED (1080i, 720p, 480p, 240p...) instead of the scaler's
+  line count, so a 1080i source no longer reads "1124i" and a 640x480 VGA source reads 480p. (#89)
 
 ## 3.0.0-beta3 - 2026-11-18
 
