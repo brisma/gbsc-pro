@@ -136,7 +136,14 @@ test("Settings follow the signal chain and place every row once", async () => {
   assert.equal(where.get("menu:input/sync-dejitter"), "input");
   assert.equal(where.get("menu:output/hdmi-black"), "output");
   assert.equal(where.get("menu:output/hdmi-white"), "output");
-  assert.equal(where.size, 71);   // the rows of the former Input, Output, Picture and Screen sections, none lost
+  assert.equal(where.size, 72);   // the rows of the former Input, Output, Picture and Screen sections, none lost
+});
+
+test("overscan cropping is shown only while Integer is enabled", () => {
+  const row = PAGES.flatMap((p) => p.sections).flatMap((s) => s.groups ?? []).flatMap((g) => g.rows)
+    .find((r) => r.ref === "setting:output.integer_crop")!;
+  assert.equal(rowState(row, state({ values: { "output.integer_scale": 0 } })).visible, false);
+  assert.equal(rowState(row, state({ values: { "output.integer_scale": 1 } })).visible, true);
 });
 
 test("overscan cropping is shown only while Integer is enabled", () => {
