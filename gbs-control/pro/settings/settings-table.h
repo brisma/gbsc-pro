@@ -147,7 +147,8 @@
     SETTING(adv_dnr,           "adv.dnr",               Bool, advDnr,                        0,      0, 1,      Profile, APPLY_ADV_FILTERS, nullptr,     0, CAP_ADV) \
     SETTING(adv_cti,           "adv.cti",               Bool, advCti,                        0,      0, 1,      Profile, APPLY_ADV_FILTERS, nullptr,     0, CAP_ADV) \
     SETTING(dev_syncwatcher,   "dev.syncwatcher",       Enum, syncwatcherMode,           0,      0, 2,      Profile, APPLY_NONE,        OPT_SYNCWATCHER,  0, CAP_NONE) \
-    SETTING(dev_wifi_watch,    "dev.wifi_watch",        Bool, wifiWatch,                     0,      0, 1,      Device,  APPLY_NONE,        nullptr,     0, CAP_NONE)
+    SETTING(dev_wifi_watch,    "dev.wifi_watch",        Bool, wifiWatch,                     0,      0, 1,      Device,  APPLY_NONE,        nullptr,     0, CAP_NONE) \
+    SETTING(output_integer_crop,"output.integer_crop",  Bool, integerCrop,                  0,      0, 1,      Device,  APPLY_PRESET,      nullptr,     0, CAP_NONE)
 
 // String settings: SETTING_STR(id, key, uopt char[] field, scope, flags); max length = sizeof(field) - 1
 #define SETTINGS_STR_TABLE(SETTING_STR) \

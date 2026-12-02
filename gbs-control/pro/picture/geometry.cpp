@@ -120,23 +120,26 @@ struct Row {
     uint8_t id;
     uint16_t vScale;              // the table's VDS_VSCALE
     uint16_t forcePm, fullPm;     // Aspect: Force 4:3 on top of the picture's width, Full instead of it
-    Pic pal, fullHeight, as60, intPal, intAs60;
+    Pic pal, fullHeight, as60, intPal, intAs60, intCropped;
 };
 
 const Row kRows[] PROGMEM = {   // in flash: read through rowOf()
-    // id   vScale force full   PAL TV                   Full height             As 60Hz                   Integer (PAL TV)        Integer (As 60Hz)
-    {0x01,  512,   750, 1000,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                GEO_TABLE,               GEO_TABLE},
-    {0x02,  485,   750, 1000,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                {{512, 0, 0}, 947},     GEO_TABLE},
-    {0x03,  683,  1000, 1333,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                GEO_TABLE,               GEO_TABLE},
-    {0x04, 1023,   750, 1000,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                GEO_TABLE,               GEO_TABLE},
-    {0x05,  455,  1000, 1400,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                {{512, 0, 0}, 889},     GEO_TABLE},
-    {0x07,  410,   900, 1200,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                GEO_TABLE,               GEO_TABLE},
-    {0x11,  585,   750, 1000,   {{614, 0, 0}, 1000},     GEO_TABLE,               {{512, 0, 0}, 988},       {{683, 0, 0}, 900},     {{512, 0, 0}, 988}},
-    {0x12,  512,   750, 1000,   {{614, 10, 7}, 965},     GEO_TABLE,               {{0, 0, 0}, 953},         {{683, 0, 0}, 869},     {{0, 0, 0}, 953}},
-    {0x13,  819,  1000, 1333,   {{0, 0, 0}, 1127},       GEO_TABLE,               {{683, 0, 0}, 1078},      {{1023, 0, 0}, 902},    {{683, 0, 0}, 1078}},
-    {0x14, 1023,   750, 1000,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                GEO_TABLE,               GEO_TABLE},
-    {0x15,  512,  1000, 1260,   GEO_TABLE,               {{455, 14, 33}, 1000},  {{455, 14, 33}, 910},     {{683, 0, 0}, 750},     {{0, 0, 0}, 809}},
-    {0x17,  437,   900, 1200,   {{492, 0, 0}, 1000},     GEO_TABLE,               {{410, 0, 0}, 987},       {{512, 0, 0}, 960},     {{410, 0, 0}, 987}},
+    // id   vScale force full   PAL TV                   Full height             As 60Hz                   Integer PAL             Integer As 60Hz         Integer cropped
+    {0x01,  512,   750, 1000,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                GEO_TABLE,              GEO_TABLE,               GEO_TABLE},
+    {0x02,  485,   750, 1000,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                {{512, 0, 0}, 947},     GEO_TABLE,               {{512, 0, 0}, 947}},
+    // At 720p/60, x1 vertically would ideally be 667 Pm wide (2/3 of the table), but 689 is the narrowest width
+    // HScale 1023 can represent at the preset's 108 MHz clock: 705 / 1023. geoWidth would otherwise step the
+    // display clock to 162 MHz to gain horizontal clock resolution; that corrupted this row on hardware.
+    {0x03,  683,  1000, 1333,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                {{1023, 0, 0}, 689},    GEO_TABLE,               {{1023, 0, 0}, 689}},
+    {0x04, 1023,   750, 1000,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                GEO_TABLE,              GEO_TABLE,               GEO_TABLE},
+    {0x05,  455,  1000, 1400,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                {{512, 0, 0}, 889},     GEO_TABLE,               {{512, 0, 0}, 889}},
+    {0x07,  410,   900, 1200,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                {{512, 0, 0}, 800},     GEO_TABLE,               {{512, 0, 0}, 800}},
+    {0x11,  585,   750, 1000,   {{614, 0, 0}, 1000},     GEO_TABLE,               {{512, 0, 0}, 988},       {{1023, 0, 0}, 600},    {{512, 0, 0}, 988},      {{1023, 0, 0}, 600}},
+    {0x12,  512,   750, 1000,   {{614, 10, 7}, 965},     GEO_TABLE,               {{0, 0, 0}, 953},         {{1023, 0, 0}, 580},    {{0, 0, 0}, 953},        {{1023, 0, 0}, 580}},
+    {0x13,  819,  1000, 1333,   {{0, 0, 0}, 1127},       GEO_TABLE,               {{683, 0, 0}, 1078},      {{1023, 0, 0}, 902},    {{683, 0, 0}, 1078},     {{1023, 0, 0}, 902}},
+    {0x14, 1023,   750, 1000,   GEO_TABLE,               GEO_TABLE,               GEO_TABLE,                GEO_TABLE,              GEO_TABLE,               GEO_TABLE},
+    {0x15,  512,  1000, 1260,   GEO_TABLE,               {{455, 14, 33}, 1000},  {{455, 14, 33}, 910},     {{1023, 0, 0}, 500},    {{0, 0, 0}, 809},        GEO_TABLE},
+    {0x17,  437,   900, 1200,   {{492, 0, 0}, 1000},     GEO_TABLE,               {{410, 0, 0}, 987},       {{512, 0, 0}, 960},     {{410, 0, 0}, 987},      {{512, 0, 0}, 960}},
 };
 
 bool rowOf(uint8_t id, Row& out) {
@@ -150,9 +153,9 @@ bool rowOf(uint8_t id, Row& out) {
 bool is50(uint8_t id) { return (id & 0x10) != 0; }
 
 Pic picOf(const Row& row, GeoState s) {
-    if (!is50(row.id)) return s.integer ? row.intPal : row.pal;
+    if (!is50(row.id)) return s.integer ? (s.crop ? row.intCropped : row.intPal) : row.pal;
     if (s.style50 == GEO_AS_60HZ) return s.integer ? row.intAs60 : row.as60;
-    if (s.integer) return row.intPal;
+    if (s.integer) return s.crop ? row.intCropped : row.intPal;
     return s.style50 == GEO_FULL_HEIGHT ? row.fullHeight : row.pal;
 }
 
@@ -298,13 +301,15 @@ GeoState geoNormalise(uint8_t tableId, GeoState s) {
     if (!is50(tableId) || s.style50 > GEO_AS_60HZ) s.style50 = GEO_PAL_TV;
     if (s.integer && s.style50 == GEO_FULL_HEIGHT) s.style50 = GEO_PAL_TV;
     if (!standInPm(tableId)) s.standIn = false;
+    if (!s.integer || (is50(tableId) && s.style50 == GEO_AS_60HZ)) s.crop = false;
     return s;
 }
 
 uint8_t geoMark(uint8_t tableId, GeoState s) {
-    uint8_t m = (uint8_t)((s.aspect & 3) | (s.integer ? 4 : 0));
-    if (is50(tableId)) m |= (uint8_t)((s.style50 + 1) << 3);
-    if (s.standIn) m |= 0x20;
+    uint8_t m = (uint8_t)((s.aspect & GEO_MARK_ASPECT_MASK) | (s.integer ? GEO_MARK_INTEGER_BIT : 0));
+    if (is50(tableId)) m |= (uint8_t)((s.style50 + 1) << GEO_MARK_STYLE_SHIFT);
+    if (s.standIn) m |= GEO_MARK_STAND_IN_BIT;
+    if (s.crop) m |= GEO_MARK_CROP_BIT;
     return m;
 }
 
@@ -316,15 +321,17 @@ GeoResult geometryApply(GeoRegs& r, uint8_t tableId, GeoState want) {
     want = geoNormalise(tableId, want);
     GeoTarget to = {{0, 0, 0}, 1000}, from = to;   // mark 0: the table as loaded
     geoTarget(tableId, want, to);
-    uint8_t style = (uint8_t)((r.mark >> 3) & 3);
-    bool marked = r.mark != 0 && (r.mark & 3) <= GEO_FULL && (!is50(tableId) || style != 0);
+    uint8_t style = (uint8_t)((r.mark & GEO_MARK_STYLE_MASK) >> GEO_MARK_STYLE_SHIFT);
+    bool marked = r.mark != 0 && (r.mark & GEO_MARK_ASPECT_MASK) <= GEO_FULL && (!is50(tableId) || style != 0);
     if (marked) {
-        GeoState held = {(uint8_t)(r.mark & 3), (r.mark & 4) != 0, (uint8_t)(style ? style - 1 : 0), (r.mark & 0x20) != 0};
+        GeoState held = {(uint8_t)(r.mark & GEO_MARK_ASPECT_MASK), (r.mark & GEO_MARK_INTEGER_BIT) != 0,
+                         (uint8_t)(style ? style - 1 : 0), (r.mark & GEO_MARK_STAND_IN_BIT) != 0,
+                         (r.mark & GEO_MARK_CROP_BIT) != 0};
         geoTarget(tableId, geoNormalise(tableId, held), from);
     } else if (tableId == 0x15 && r.disVbSp == 42 && r.vScale >= 400 && r.vScale < 500) {
         // Registers saved before the mark existed, with the Full height option of that time on: its picture is told
         // by the window's first line and the scale (the table has 28 and 512). Another style starts from it.
-        GeoState held = {GEO_AUTO, false, GEO_FULL_HEIGHT, false};
+        GeoState held = {GEO_AUTO, false, GEO_FULL_HEIGHT, false, false};
         geoTarget(tableId, held, from);
     }
     GeoRegs n = r;
@@ -335,8 +342,11 @@ GeoResult geometryApply(GeoRegs& r, uint8_t tableId, GeoState want) {
         vertApply(n, row, to.vert);
     }
     res.widthPm = (uint16_t)(((uint32_t)to.widthPm * 1000 + from.widthPm / 2) / from.widthPm);
-    GeoState heldState = marked ? GeoState{(uint8_t)(r.mark & 3), (r.mark & 4) != 0, 0, (r.mark & 0x20) != 0}
-                                : GeoState{GEO_AUTO, false, GEO_PAL_TV, false};
+    GeoState heldState = marked ? GeoState{(uint8_t)(r.mark & GEO_MARK_ASPECT_MASK),
+                                           (r.mark & GEO_MARK_INTEGER_BIT) != 0, 0,
+                                           (r.mark & GEO_MARK_STAND_IN_BIT) != 0,
+                                           (r.mark & GEO_MARK_CROP_BIT) != 0}
+                                : GeoState{GEO_AUTO, false, GEO_PAL_TV, false, false};
     standInNudge(n, tableId, heldState, -1);                       // the held picture's own move first
     if (to.widthPm != from.widthPm && !geoWidth(n, (float)to.widthPm / from.widthPm)) {
         res.failed = true;
