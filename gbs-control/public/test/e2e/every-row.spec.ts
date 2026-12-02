@@ -27,6 +27,9 @@ const DEPENDS: Record<string, Record<string, number>> = {
   ftl_on: { "output.frame_lock": 1 }, ftl_ok: { "output.force_60hz": 0 }, i2p_on: { "adv.i2p": 1 }, sync_manual: { "input.adaptive_sync": 2 }, deint_ok: { "adv.i2p": 0 },
   ace_on: { "adv.ace": 1 }, sv_wy: { "adv.filter_wy_override": 1 }, hdmi_limited: { "output.hdmi_range": 1 },
 };
+const ROW_DEPENDS: Record<string, Record<string, number>> = {
+  "setting:output.integer_crop": { "output.integer_scale": 1 },
+};
 
 async function findScenario(sim: SimHandle, it: Item): Promise<{ state: PredState; values: Record<string, number> } | null> {
   for (const sc of SCENARIOS) {
@@ -38,7 +41,7 @@ async function findScenario(sim: SimHandle, it: Item): Promise<{ state: PredStat
     const [info, values, wifi] = await Promise.all([getJson(sim, "/api/info"), getJson(sim, "/api/settings"), getJson(sim, "/api/wifi")]);
     let state = stateFromStore({ values, info, wifiMode: wifi.mode, mode: "advanced", profileActive: false });
     let st = rowState(it.row, state, it.group, it.section);
-    const dep = DEPENDS[rowNode(it.row)?.pred ?? ""];
+    const dep = DEPENDS[rowNode(it.row)?.pred ?? ""] ?? ROW_DEPENDS[it.row.ref ?? ""];
     if (dep && (!st.visible || st.reason)) {   // greyed or hidden by a setting the user turns on first
       for (const [k, v] of Object.entries(dep)) await sim.post("/__sim/tv", { key: k, value: String(v) });
       await new Promise((ok) => setTimeout(ok, 250));
