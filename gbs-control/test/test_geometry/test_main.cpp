@@ -195,7 +195,12 @@ void test_line_total_stays_in_its_register(void) {       // 12 bits: a second cl
 // ---- States: Aspect, Integer scale, 50Hz style ----
 
 static GeoState st(uint8_t aspect, bool integer, uint8_t style50) {
-    GeoState s = {aspect, integer, style50, false};
+    GeoState s = {aspect, integer, style50, false, false};
+    return s;
+}
+
+static GeoState stCrop(uint8_t aspect, bool integer, uint8_t style50) {
+    GeoState s = {aspect, integer, style50, false, true};
     return s;
 }
 
@@ -242,6 +247,17 @@ void test_integer_at_1080p_60(void) {   // the picture a TV showed clean: x4, 96
     TEST_ASSERT_UINT16_WITHIN(1, 522, r.hbSp);
     TEST_ASSERT_UINT16_WITHIN(1, 1900, r.hbSt);
     TEST_ASSERT_EQUAL_HEX8(0x04, r.mark);
+}
+
+void test_integer_at_720p_60_stays_on_108mhz_clock(void) {
+    GeoRegs r = table(0x03);
+    GeoResult g = geometryApply(r, 0x03, st(GEO_AUTO, true, GEO_PAL_TV));
+    TEST_ASSERT_TRUE(g.acted && g.changed && !g.failed);
+    TEST_ASSERT_EQUAL_HEX8(0x85, r.clock);
+    TEST_ASSERT_EQUAL_UINT16(1023, r.vScale);
+    TEST_ASSERT_UINT16_WITHIN(1, 1023, r.hScale);
+    TEST_ASSERT_TRUE(r.hScaleByps);
+    TEST_ASSERT_EQUAL_HEX8(g.clockFrom, g.clockTo);
 }
 
 // A bar byte only means something with a valid mark: registers written by hand or a damaged profile may carry one
@@ -437,21 +453,69 @@ void test_shorter_picture_stays_centred(void) {
     TEST_ASSERT_EQUAL_UINT16(12, k.ifVbSp);
 }
 
-// Integer at 1080p 50 Hz: x4 (1152 lines) does not fit 1080 and cut the frame's top and bottom; x3 keeps the whole
-// 288-line frame in view (864 lines, bars above and below) and the width follows (x3/4)
+// Integer at 1080p 50 Hz uses x1 on the 576-line frame so no source lines are cropped.
 void test_integer_at_1080p_50_shows_the_whole_frame(void) {
     GeoTarget t;
     TEST_ASSERT_TRUE(geoTarget(0x15, st(GEO_AUTO, true, GEO_PAL_TV), t));
-    TEST_ASSERT_EQUAL_UINT16(683, t.vert.vScale);
-    TEST_ASSERT_EQUAL_UINT16(750, t.widthPm);
+    TEST_ASSERT_EQUAL_UINT16(1023, t.vert.vScale);
+    TEST_ASSERT_EQUAL_UINT16(500, t.widthPm);
 
     GeoRegs r = table(0x15);
     GeoResult g = geometryApply(r, 0x15, st(GEO_AUTO, true, GEO_PAL_TV));
     TEST_ASSERT_TRUE(g.acted && g.changed && !g.failed);
-    TEST_ASSERT_EQUAL_UINT16(683, r.vScale);
-    TEST_ASSERT_UINT16_WITHIN(3, 864, r.disVbSt - r.disVbSp);                 // the picture's lines, no more
+    TEST_ASSERT_EQUAL_UINT16(1023, r.vScale);
+    TEST_ASSERT_UINT16_WITHIN(12, 576, r.disVbSt - r.disVbSp); // the 8-bit bar saturates for x1
     TEST_ASSERT_UINT16_WITHIN(2, (28 + 1125) / 2, (r.disVbSp + r.disVbSt) / 2);   // centred on the table's window
     TEST_ASSERT_TRUE(r.disVbSp > 28 && r.disVbSt < 1125);
+}
+
+void test_integer_at_1080p_50_can_allow_cropping(void) {
+    GeoTarget t;
+    TEST_ASSERT_TRUE(geoTarget(0x15, stCrop(GEO_AUTO, true, GEO_PAL_TV), t));
+    TEST_ASSERT_EQUAL_UINT16(0, t.vert.vScale);
+    TEST_ASSERT_EQUAL_UINT16(1000, t.widthPm);
+
+    GeoRegs r = table(0x15);
+    geometryApply(r, 0x15, st(GEO_AUTO, true, GEO_PAL_TV));
+    GeoResult g = geometryApply(r, 0x15, stCrop(GEO_AUTO, true, GEO_PAL_TV));
+    TEST_ASSERT_TRUE(g.acted && g.changed && !g.failed);
+    TEST_ASSERT_EQUAL_UINT16(512, r.vScale);
+    GeoRegs base = table(0x15);
+    TEST_ASSERT_FLOAT_WITHIN((base.disHbSt - base.disHbSp) * base.hScale * 0.006f,
+                            (base.disHbSt - base.disHbSp) * base.hScale,
+                            (r.disHbSt - r.disHbSp) * r.hScale);
+    TEST_ASSERT_EQUAL_UINT16(base.disVbSp, r.disVbSp);
+    TEST_ASSERT_EQUAL_UINT16(base.disVbSt, r.disVbSt);
+    TEST_ASSERT_EQUAL_HEX8(0x4C, r.mark);
+    TEST_ASSERT_FALSE(geometryApply(r, 0x15, stCrop(GEO_AUTO, true, GEO_PAL_TV)).changed);
+
+    geometryApply(r, 0x15, st(GEO_AUTO, true, GEO_PAL_TV));
+    TEST_ASSERT_EQUAL_UINT16(1023, r.vScale);
+    TEST_ASSERT_EQUAL_HEX8(0x0C, r.mark);
+}
+
+void test_crop_candidates_stay_inside_action_safe(void) {
+    struct CropCase { uint8_t id; uint16_t outputLines; bool ntsc; uint8_t multiple; };
+    static const CropCase kCases[] = {
+        {0x01, 960, true, 2},   {0x02, 1024, true, 2}, {0x03, 720, true, 1},  {0x04, 480, true, 1},
+        {0x05, 1080, true, 2},  {0x07, 1200, true, 2}, {0x11, 960, false, 1}, {0x12, 1024, false, 1},
+        {0x13, 720, false, 1},  {0x14, 576, false, 1}, {0x15, 1080, false, 2}, {0x17, 1200, false, 2},
+    };
+    for (const CropCase& c : kCases) {
+        GeoTarget cropped;
+        TEST_ASSERT_TRUE(geoTarget(c.id, stCrop(GEO_AUTO, true, GEO_PAL_TV), cropped));
+        const uint16_t sourceLines = c.ntsc ? 480 : 576;
+        const uint16_t scale = cropped.vert.vScale ? cropped.vert.vScale : table(c.id).vScale;
+        const uint32_t pictureLines = (sourceLines * 1024UL + scale / 2) / scale;
+        const uint32_t multiple = (pictureLines + sourceLines / 2) / sourceLines;
+        TEST_ASSERT_EQUAL_UINT32_MESSAGE(c.multiple, multiple, "safe multiple");
+        if (pictureLines <= (uint32_t)c.outputLines + 1) continue;
+        const uint32_t lostSourceLines = ((pictureLines - c.outputLines) * scale + 512) / 1024;
+        TEST_ASSERT_LESS_OR_EQUAL_UINT32_MESSAGE(sourceLines / 10UL, lostSourceLines,
+                                                 "cropped lines exceed Action Safe");
+        TEST_ASSERT_EQUAL_HEX8(0x15, c.id);
+        TEST_ASSERT_EQUAL_UINT32(36, lostSourceLines);
+    }
 }
 
 // The PRO's HDMI converter takes the 1200p tables for CVT-RB 1920x1200 and samples 2080 clocks per line: with a clock
@@ -709,10 +773,11 @@ void test_every_state_there_and_back(void) {
     for (const TableRegs& t : kTables)
         for (uint8_t a = 0; a < 3; a++)
             for (uint8_t i = 0; i < 2; i++)
-                for (uint8_t s = 0; s < 3; s++) {
-                    snprintf(where, sizeof(where), "%s aspect %u integer %u style %u", t.name, a, i, s);
+                for (uint8_t s = 0; s < 3; s++)
+                    for (uint8_t c = 0; c < 2; c++) {
+                    snprintf(where, sizeof(where), "%s aspect %u integer %u style %u crop %u", t.name, a, i, s, c);
                     GeoRegs r = t.regs;
-                    GeoState want = st(a, i != 0, s);
+                    GeoState want = c ? stCrop(a, i != 0, s) : st(a, i != 0, s);
                     want.standIn = (s & 1) != 0;             // dropped by the tables that never stand in
                     GeoResult g = geometryApply(r, t.id, want);
                     TEST_ASSERT_TRUE_MESSAGE(g.acted && !g.failed, where);
@@ -735,7 +800,7 @@ void test_every_state_there_and_back(void) {
                     // the read comes back too. One known trim: where the table reads up to the window's end (720p) a
                     // wider picture's read is held at the window's end, and comes back the fixed delay's share shorter
                     TEST_ASSERT_TRUE_MESSAGE(readAfter <= readBefore * 1.006f && readAfter >= readBefore * 0.985f, where);
-                }
+                    }
 }
 
 int main(int, char**) {
@@ -755,6 +820,7 @@ int main(int, char**) {
     RUN_TEST(test_clock_step_with_a_wrapped_memory_blank);
     RUN_TEST(test_line_total_stays_in_its_register);
     RUN_TEST(test_integer_at_1080p_60);
+    RUN_TEST(test_integer_at_720p_60_stays_on_108mhz_clock);
     RUN_TEST(test_bar_without_a_mark_is_ignored);
     RUN_TEST(test_capture_start_pair_stays_together);
     RUN_TEST(test_integer_off_again);
@@ -768,6 +834,8 @@ int main(int, char**) {
     RUN_TEST(test_taller_picture_stays_centred);
     RUN_TEST(test_shorter_picture_stays_centred);
     RUN_TEST(test_integer_at_1080p_50_shows_the_whole_frame);
+    RUN_TEST(test_integer_at_1080p_50_can_allow_cropping);
+    RUN_TEST(test_crop_candidates_stay_inside_action_safe);
     RUN_TEST(test_converter_line_of_the_1200p_tables);
     RUN_TEST(test_retime_keeps_the_picture);
     RUN_TEST(test_retime_to_its_own_line_changes_nothing);

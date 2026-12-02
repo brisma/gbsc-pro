@@ -92,6 +92,7 @@ adv.dnr on=1 off=0
 adv.cti on=1 off=0
 dev.syncwatcher inherit=0 on=1 off=2
 dev.wifi_watch on=1 off=0
+output.integer_crop on=1 off=0
 system.extra_hosts
 system.ota_password
 profile.active

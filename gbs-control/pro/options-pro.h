@@ -85,6 +85,7 @@
     uint8_t  syncwatcherMode;       /* dev.syncwatcher: per-profile override, 0 inherit, 1 on, 2 off */ \
     uint8_t  outputAspect;          /* output.aspect: GeoAspect (0 Auto, 1 Force 4:3, 2 Full) */ \
     uint8_t  integerScale;          /* output.integer_scale: whole vertical multiples of the source's lines */ \
+    uint8_t  integerCrop;           /* output.integer_crop: Integer may crop overscan */ \
     uint8_t  style50Hz;             /* output.style_50hz: GeoStyle50 (0 PAL TV, 1 Full height, 2 As 60Hz) */
 
 #endif // OPTIONS_PRO_H_

@@ -52,10 +52,22 @@ bool geoWidth(GeoRegs& r, float f);
 
 enum GeoAspect : uint8_t { GEO_AUTO, GEO_FORCE43, GEO_FULL };              // output.aspect
 enum GeoStyle50 : uint8_t { GEO_PAL_TV, GEO_FULL_HEIGHT, GEO_AS_60HZ };    // output.style_50hz
+
+#define GEO_MARK_ASPECT_BIT0   0x01
+#define GEO_MARK_ASPECT_BIT1   0x02
+#define GEO_MARK_ASPECT_MASK   (GEO_MARK_ASPECT_BIT0 | GEO_MARK_ASPECT_BIT1)
+#define GEO_MARK_INTEGER_BIT   0x04
+#define GEO_MARK_STYLE_BIT0    0x08
+#define GEO_MARK_STYLE_BIT1    0x10
+#define GEO_MARK_STYLE_MASK    (GEO_MARK_STYLE_BIT0 | GEO_MARK_STYLE_BIT1)
+#define GEO_MARK_STYLE_SHIFT   3
+#define GEO_MARK_STAND_IN_BIT  0x20
+#define GEO_MARK_CROP_BIT      0x40
+
 // standIn: the table stands in for the other resolution of its pair. Matching the output to the source loads the
 // 1024p table (a 5:4 frame) for a 50 Hz source when 960p (4:3) was chosen, and the 960p table for a 60 Hz source
 // when 1024p was chosen; a screen shows either in the frame of the chosen one, so the width follows that frame.
-struct GeoState { uint8_t aspect; bool integer; uint8_t style50; bool standIn; };
+struct GeoState { uint8_t aspect; bool integer; uint8_t style50; bool standIn; bool crop; };
 
 // The vertical part of a picture against its table: the scale (0: the table's own), and the row's own move: for a
 // picture taller than the window the lines its top moves down and the half source lines the input skips so that it
@@ -73,7 +85,7 @@ bool geoTarget(uint8_t tableId, GeoState s, GeoTarget& out);
 GeoState geoNormalise(uint8_t tableId, GeoState s);
 
 // GBS_GEOMETRY for a normalised state: bits 0-1 the aspect, bit 2 Integer scale, bits 3-4 the 50Hz style plus one
-// on a 50 Hz table, bit 5 a table standing in for the chosen one. 0 is a table as loaded.
+// on a 50 Hz table, bit 5 a table standing in for the chosen one, bit 6 cropped Integer. 0 is a table as loaded.
 uint8_t geoMark(uint8_t tableId, GeoState s);
 
 struct GeoResult {

@@ -3226,7 +3226,8 @@ static void geometryStep()
     // 1024p was chosen (60 Hz): the picture is shaped for the frame of the chosen one
     uint8_t chosen = uopt->presetPreference == OutputCustomized ? profileBasePreset() : (uint8_t)uopt->presetPreference;
     bool standIn = (rto->presetID == 0x12 && chosen == Output960P) || (rto->presetID == 0x01 && chosen == Output1024P);
-    GeoState want = {uopt->outputAspect, uopt->integerScale != 0, uopt->style50Hz, standIn};
+    GeoState want = {uopt->outputAspect, uopt->integerScale != 0, uopt->style50Hz, standIn,
+                     uopt->integerCrop != 0};
     GeoResult g = geometryApply(now, rto->presetID, want);
     if (!g.acted) {
         logPrintf(LC_PRESET, LL_DEBUG, PSTR("geometry: not at this resolution"));
