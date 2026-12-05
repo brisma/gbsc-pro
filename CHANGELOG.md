@@ -13,7 +13,9 @@ refer to brisma/gbsc-pro.
   follow the scale: exact at a whole number of output lines per source line (240p at 960p, or at 1080p with integer
   scale), and at 1200p, where a source line is 4.995 output lines, they follow the one source line that gets 4. With
   a scale far from a whole number (1080p without integer scale) nothing is drawn. **OSD scanline line** (Detail)
-  picks which output line they darken. Opening the menu hides them while it is open.
+  picks which output line they darken. Opening the menu hides them while it is open. **Beam** adds a light dither
+  line on each side of the solid one (one dot in four, the same dots above and below), so the gap between source
+  lines fades on both sides as on a CRT.
 
 ## 3.0.0-beta4 - 2026-12-01
 

@@ -16,6 +16,20 @@ void scanChar(uint8_t mode, uint8_t period, uint8_t out[38]) {
     memset(out, 0, 38);
     const uint8_t ch = scanStripHeight(period);
     if (mode == SCAN_OFF || !ch) return;
+    if (mode == SCAN_BEAM) {
+        // with CH a multiple of the period, line 0 of a strip follows the previous strip's last (dark) line
+        for (uint8_t n = 0; n < ch; n++) {
+            const uint8_t r = n % period;
+            uint16_t bits = 0;
+            if (r == period - 1) bits = 0xFFF;                     // the line between source lines
+            else if (r == 0 || r == period - 2) bits = kBeamSide;  // the lines after and before it
+            if (!bits) continue;
+            const uint8_t s = scanSlice(n, ch);
+            out[2 * s] = (uint8_t)(bits & 0xFF);
+            out[2 * s + 1] = (uint8_t)(bits >> 8);
+        }
+        return;
+    }
     uint8_t dark = 0;
     for (uint8_t n = 0; n < ch; n++) {
         if (n % period != period - 1) continue;
@@ -76,7 +90,7 @@ uint32_t scanRate16(uint16_t vscale, bool lineDoubled) {
 }
 
 static void putDark(uint8_t mode, uint8_t n, uint8_t ch, uint8_t idx, uint8_t out[38]) {
-    const uint16_t bits = mode == SCAN_SOLID ? 0xFFF : (idx & 1) ? 0x555 : 0xAAA;
+    const uint16_t bits = (mode == SCAN_SOLID || mode == SCAN_BEAM) ? 0xFFF : (idx & 1) ? 0x555 : 0xAAA;
     const uint8_t s = scanSlice(n, ch);
     out[2 * s] = (uint8_t)(bits & 0xFF);
     out[2 * s + 1] = (uint8_t)(bits >> 8);
@@ -85,8 +99,19 @@ static void putDark(uint8_t mode, uint8_t n, uint8_t ch, uint8_t idx, uint8_t ou
 void scanDriftChar(uint8_t mode, const uint8_t* off, uint8_t n, uint8_t ch, uint8_t out[38]) {
     memset(out, 0, 38);
     if (mode == SCAN_OFF) return;
-    for (uint8_t i = 0; i < n; i++)
-        if (off[i] < ch) putDark(mode, off[i], ch, i, out);
+    for (uint8_t i = 0; i < n; i++) {
+        if (off[i] >= ch) continue;
+        if (mode == SCAN_BEAM) {                      // the dither lines that fall inside this strip
+            for (int8_t side = -1; side <= 1; side += 2) {
+                const int16_t n = (int16_t)off[i] + side;
+                if (n < 0 || n >= ch) continue;
+                const uint8_t s = scanSlice((uint8_t)n, ch);
+                out[2 * s] = (uint8_t)(kBeamSide & 0xFF);
+                out[2 * s + 1] = (uint8_t)(kBeamSide >> 8);
+            }
+        }
+        putDark(mode, off[i], ch, i, out);
+    }
 }
 
 void scanDriftRow(uint8_t charNum, uint8_t cells, uint8_t* out) {

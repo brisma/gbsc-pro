@@ -19,7 +19,12 @@
 #include <stdint.h>
 
 namespace stv {
-enum ScanMode : uint8_t { SCAN_OFF = 0, SCAN_DITHER = 1, SCAN_SOLID = 2 };
+// Beam: the solid line with a light dither line on each side (one OSD pixel in four, the same pixels on both sides),
+// so the dark gap between source lines fades on both sides as a CRT beam does (the TV5725 scanlines darken one side
+// only). 50 % sides in opposite phases measured half the picture's light and a woven texture; 25 % in one phase keeps
+// about 62 % and lines the dots up
+const uint16_t kBeamSide = 0x888;
+enum ScanMode : uint8_t { SCAN_OFF = 0, SCAN_DITHER = 1, SCAN_SOLID = 2, SCAN_BEAM = 3 };
 const uint16_t kScanTableAddr = 0x000;
 const uint8_t kScanTableSlots = 128;
 const uint8_t kScanChar = 7;                         // UDC number: RAM 38 x 7 = 0x10A

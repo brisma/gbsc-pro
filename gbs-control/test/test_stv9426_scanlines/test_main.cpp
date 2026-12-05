@@ -263,6 +263,21 @@ void test_driver_draws_the_drift_layout(void) {
     TEST_ASSERT_FALSE(d.scanlinesShown());
 }
 
+// Beam: at every source line the line between source lines solid, the line before and after it a light dither (the
+// same pixels on both sides), the line in the middle untouched
+void test_beam_is_symmetric(void) {
+    for (uint8_t p = 3; p <= kScanMaxPeriod; p++) {
+        uint8_t c[38];
+        scanChar(SCAN_BEAM, p, c);
+        const uint8_t ch = scanStripHeight(p);
+        for (uint8_t n = 0; n < ch; n++) {
+            const uint8_t r = n % p;
+            const uint16_t want = r == p - 1 ? 0xFFF : (r == 0 || r == p - 2) ? kBeamSide : 0;
+            TEST_ASSERT_EQUAL_HEX16_MESSAGE(want, slice(c, scanSlice(n, ch)), "beam line");
+        }
+    }
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_scan_regions_before_menu_text);
@@ -270,6 +285,7 @@ int main(int, char**) {
     RUN_TEST(test_slice_is_the_middle_of_the_character);
     RUN_TEST(test_dither_alternates_and_only_the_period_lines);
     RUN_TEST(test_solid_and_off);
+    RUN_TEST(test_beam_is_symmetric);
     RUN_TEST(test_every_period_darkens_each_source_lines_last_line);
     RUN_TEST(test_row_is_the_character_with_a_transparent_background);
     RUN_TEST(test_descriptors);
