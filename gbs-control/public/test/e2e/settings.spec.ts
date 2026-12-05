@@ -91,9 +91,10 @@ test("decoder group only on S-Video/Composite with the ADV Controller", async ({
 
 test("scanlines cards: Easy four, Advanced seven", async ({ page }) => {
   await open(page, "#/settings/picture");
-  await expect(page.getByRole("radiogroup", { name: "Scanlines" }).getByRole("radio")).toHaveCount(4);
+  await expect(page.getByRole("radiogroup", { name: "Scanlines", exact: true }).getByRole("radio")).toHaveCount(4);
   await page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /^Adv/ }).click();
-  await expect(page.getByRole("radiogroup", { name: "Scanlines" }).getByRole("radio")).toHaveCount(7);
+  // exact: "OSD scanlines" (Advanced) is a radio group too
+  await expect(page.getByRole("radiogroup", { name: "Scanlines", exact: true }).getByRole("radio")).toHaveCount(7);
 });
 
 test("gain stepper shows the live value", async ({ page, sim }) => {
