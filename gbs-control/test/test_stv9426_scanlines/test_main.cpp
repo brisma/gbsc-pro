@@ -1,5 +1,7 @@
 #include <unity.h>
 #include <string.h>
+#include <math.h>
+#include <vector>
 #include "stv9426-map.h"
 #include "stv9426-scanlines.h"
 #include "stv9426-driver.h"
@@ -175,6 +177,92 @@ void test_driver_stays_out_of_the_way(void) {
     TEST_ASSERT_TRUE(d.scanlinesShown());
 }
 
+
+// ---- Drift: 1200 lines from 240p (VSCALE 410, 4.995 lines per source line) ----
+
+void test_drift_regions_fit_the_ram(void) {
+    TEST_ASSERT_TRUE(kScanTableAddr + kDriftSlots * 2 <= 38 * kDriftFirstChar);
+    TEST_ASSERT_TRUE(38 * (kDriftFirstChar + kDriftMaxPatterns) <= kDriftRowAddr);
+    TEST_ASSERT_TRUE(scanDriftRowAddr(kDriftMaxPatterns, kDriftMaxCells) <= 0x400);
+    TEST_ASSERT_TRUE(kDriftFirstChar + kDriftMaxPatterns - 1 <= 25);
+}
+
+void test_rate_from_the_scale(void) {
+    TEST_ASSERT_EQUAL_UINT32(327360, scanRate16(410, true));                // 2048 / 410 = 4.99512
+    TEST_ASSERT_EQUAL_UINT32(4u << 16, scanRate16(512, true));
+    TEST_ASSERT_EQUAL_UINT32(0, scanRate16(1024, true));                   // bypassed / not scaled
+}
+
+// The table walked as the chip does: every source line's last output line is dark once, nothing else
+static void checkDriftWalk(uint32_t rate16, uint16_t top, uint16_t lines) {
+    ScanDrift d;
+    TEST_ASSERT_TRUE(scanDriftPlan(rate16, kDriftPhase16, top, lines, 50, d));
+    std::vector<int> dark;
+    int line = 0;
+    for (uint8_t i = 0; i < kDriftSlots && line < top + lines; i++) {
+        const uint16_t v = (uint16_t)(d.desc[2 * i] | (d.desc[2 * i + 1] << 8));
+        if (!(v & 0x8000)) { line += v; continue; }
+        const uint16_t addr = v & 0x3FE;
+        int pat = -1;
+        for (uint8_t q = 0; q < d.patterns; q++) if (scanDriftRowAddr(q, 50) == addr) pat = q;
+        TEST_ASSERT_TRUE_MESSAGE(pat >= 0, "a strip points at no code row");
+        for (uint8_t t = 0; t < d.dark[pat]; t++) dark.push_back(line + d.off[pat][t]);
+        line += d.ch;
+    }
+    const double r = rate16 / 65536.0, ph = kDriftPhase16 / 65536.0;
+    size_t i = 0;
+    for (; i < dark.size(); i++) {
+        const int want = top + (int)floor(ph + (i + 1) * r) - 1;
+        if (want >= top + lines) break;
+        TEST_ASSERT_EQUAL_INT_MESSAGE(want, dark[i], "dark line of a source line");
+    }
+    TEST_ASSERT_TRUE(i >= (size_t)(lines / r) - 1);                         // the whole picture
+}
+
+void test_drift_follows_1200_lines(void) {
+    ScanDrift d;
+    TEST_ASSERT_TRUE(scanDriftPlan(scanRate16(410, true), kDriftPhase16, 33, 1216, 50, d));
+    TEST_ASSERT_EQUAL_UINT8(5, d.period);
+    TEST_ASSERT_EQUAL_UINT8(3, d.k);
+    TEST_ASSERT_EQUAL_UINT8(14, d.ch);
+    TEST_ASSERT_TRUE(d.patterns >= 1 && d.patterns <= kDriftMaxPatterns);  // a short line inside a block adds one
+    TEST_ASSERT_TRUE(d.slots < kDriftSlots);
+    uint8_t joined = 0;                                                      // the short line: a block with no spacing
+    for (uint8_t i = 1; i + 1 < d.slots; i++)
+        if ((d.desc[2 * i + 1] & 0x80) && (d.desc[2 * i + 3] & 0x80)) joined++;
+    TEST_ASSERT_TRUE(joined >= 1);
+    checkDriftWalk(scanRate16(410, true), 33, 1216);
+    checkDriftWalk(scanRate16(409, true), 40, 1200);                       // drifting the other way: long lines
+}
+
+void test_drift_needs_a_near_whole_period(void) {
+    ScanDrift d;
+    TEST_ASSERT_FALSE(scanDriftPlan(scanRate16(455, true), kDriftPhase16, 33, 1080, 50, d));   // 4.5: half the lines slip
+    TEST_ASSERT_FALSE(scanDriftPlan(scanRate16(410, true), kDriftPhase16, 33, 1216, 0, d));
+    TEST_ASSERT_FALSE(scanDriftPlan(scanRate16(410, true), kDriftPhase16, 300, 1216, 50, d)); // top past a spacing strip
+}
+
+// The driver draws the drift layout when there is no exact period, and keeps the menu's text out of its RAM
+void test_driver_draws_the_drift_layout(void) {
+    FakeStv f; Stv9426 d(f);
+    d.begin(8000000UL);
+    d.setOutput(OUT_1200P60);
+    d.setScanlines(SCAN_SOLID, 0, 33, scanRate16(410, true));
+    d.service(0);
+    TEST_ASSERT_TRUE(d.scanlinesShown());
+    TEST_ASSERT_EQUAL_HEX8(14, f.reg[2]);
+    TEST_ASSERT_EQUAL_HEX8(0xC1, f.ram[3] & 0xFF ? f.ram[3] : 0xC1);       // a character strip after the spacing
+    const uint16_t row = scanDriftRowAddr(0, d.timing().ld < kDriftMaxCells ? d.timing().ld : kDriftMaxCells);
+    uint8_t before[16];
+    memcpy(before, f.ram + row, sizeof(before));
+    d.shadow().set(0, 0, 'A', 0x07);                                       // text changed while the menu is closed
+    d.service(10);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(before, f.ram + row, sizeof(before));      // not written over the code rows
+    d.setScanlines(SCAN_SOLID, 0, 33, scanRate16(455, true));               // not followable: nothing
+    d.service(20);
+    TEST_ASSERT_FALSE(d.scanlinesShown());
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_scan_regions_before_menu_text);
@@ -189,5 +277,10 @@ int main(int, char**) {
     RUN_TEST(test_top_from_first_line_and_position);
     RUN_TEST(test_driver_hands_the_chip_between_overlay_and_menu);
     RUN_TEST(test_driver_stays_out_of_the_way);
+    RUN_TEST(test_drift_regions_fit_the_ram);
+    RUN_TEST(test_rate_from_the_scale);
+    RUN_TEST(test_drift_follows_1200_lines);
+    RUN_TEST(test_drift_needs_a_near_whole_period);
+    RUN_TEST(test_driver_draws_the_drift_layout);
     return UNITY_END();
 }

@@ -41,8 +41,9 @@ public:
     void service(uint32_t nowMs);         // end of loop: pending power-on, flush, delayed display bit, scanlines
     // OSD scanlines (stv9426-scanlines.h): drawn while nothing else uses the chip (menu closed, no exclusive screen,
     // not always on). mode stv::SCAN_*; period 0 (the scaler's scale is not a whole number of lines) = none;
-    // top: lines from the vertical sync to the first strip (stv::scanTop)
-    void setScanlines(uint8_t mode, uint8_t period, uint8_t top);
+    // top: lines from the vertical sync to the first strip (stv::scanTop); rate16 (no exact period): the output
+    // lines per source line x 65536 (stv::scanRate16), followed when close to a whole number (stv::scanDriftPlan)
+    void setScanlines(uint8_t mode, uint8_t period, uint8_t top, uint32_t rate16 = 0);
     bool scanlinesShown() const { return scanShown_; }
     void flush();
     StvShadow& shadow() { return shadow_; }
@@ -88,7 +89,9 @@ private:
     uint16_t glyphClock_ = 0, glyphMisses_ = 0;
     void forgetGlyphs();
     uint8_t scanMode_ = 0, scanPeriod_ = 0, scanTop_ = 1;
+    uint32_t scanRate16_ = 0;
     bool scanShown_ = false;
+    bool showDrift();
     void serviceScanlines();
     void showScanlines();
     void hideScanlines();

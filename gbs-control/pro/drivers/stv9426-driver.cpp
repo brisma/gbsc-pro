@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include "../util/pgm.h"
 #include <string.h>
+#include <new>
 #include "stv9426-driver.h"
 #include "stv9426-udc.h"
 using namespace stv;
@@ -162,7 +163,7 @@ void Stv9426::service(uint32_t nowMs) {
     lastService_ = nowMs;
     if (wantOn_ && !powered_) powerOn(nowMs);
     wantOn_ = false;
-    flush();
+    if (!scanShown_) flush();             // the drift scanlines use the text RAM: the text goes in after powerOn()
     // the display bit only over a stored table and a clean text buffer (an I2C error retries on the next call)
     if (displayPending_ && (int32_t)(nowMs - displayAt_) >= 0 && layout_.count && !shadow_.dirty()) {
         reg(3, kDisplayOn);
@@ -172,11 +173,12 @@ void Stv9426::service(uint32_t nowMs) {
     serviceScanlines();
 }
 
-void Stv9426::setScanlines(uint8_t mode, uint8_t period, uint8_t top) {
-    if (mode == scanMode_ && period == scanPeriod_ && top == scanTop_) return;
+void Stv9426::setScanlines(uint8_t mode, uint8_t period, uint8_t top, uint32_t rate16) {
+    if (mode == scanMode_ && period == scanPeriod_ && top == scanTop_ && rate16 == scanRate16_) return;
     scanMode_ = mode;
     scanPeriod_ = period;
     scanTop_ = top ? top : 1;
+    scanRate16_ = period ? 0 : rate16;
     if (scanShown_) hideScanlines();      // service() draws the new ones
 }
 
@@ -185,7 +187,7 @@ void Stv9426::serviceScanlines() {
         scanShown_ = false;
         return;
     }
-    const bool want = scanMode_ != SCAN_OFF && scanPeriod_ != 0;
+    const bool want = scanMode_ != SCAN_OFF && (scanPeriod_ != 0 || scanRate16_ != 0);
     if (want && !scanShown_) showScanlines();
     else if (!want && scanShown_) hideScanlines();
 }
@@ -193,6 +195,10 @@ void Stv9426::serviceScanlines() {
 // The table, character and row overwrite the menu's (page 0 and UDC slots): its glyphs are forgotten, and
 // powerOn() sends its table and text again
 void Stv9426::showScanlines() {
+    if (!scanPeriod_) {
+        if (!showDrift()) scanRate16_ = 0;    // not followable: nothing drawn until the next setScanlines()
+        return;
+    }
     const uint8_t ch = scanStripHeight(scanPeriod_);
     uint8_t c[38], row[kScanRowBytes], desc[kScanTableSlots * 2];
     scanChar(scanMode_, scanPeriod_, c);
@@ -214,6 +220,45 @@ void Stv9426::showScanlines() {
     reg(3, kDisplayOn);
     displayOn_ = true;
     scanShown_ = true;
+}
+
+// Drift layout (stv::scanDriftPlan): a character and a code row per block pattern, the longer table in 8-bit writes
+bool Stv9426::showDrift() {
+    const uint8_t cells = t_.ld < kDriftMaxCells ? t_.ld : kDriftMaxCells;   // >= the cells a line holds after DD 4
+    ScanDrift* plan = new (std::nothrow) ScanDrift;   // ~350 bytes: off the loop's stack
+    if (!plan) return false;
+    if (!scanDriftPlan(scanRate16_, kDriftPhase16, scanTop_, (uint16_t)(activeLines() + 16), cells, *plan)) {
+        delete plan;
+        return false;
+    }
+    reg(3, kDisplayOff);
+    displayOn_ = false;
+    forgetGlyphs();
+    bool ok = true;
+    uint8_t buf[(kDriftMaxCells + 1) * 2];
+    for (uint8_t q = 0; ok && q < plan->patterns; q++) {
+        uint8_t c[38];
+        scanDriftChar(scanMode_, plan->off[q], plan->dark[q], plan->ch, c);
+        ok = bus_.write((uint16_t)(38 * (kDriftFirstChar + q)), c, sizeof(c));
+        scanDriftRow((uint8_t)(kDriftFirstChar + q), cells, buf);
+        ok = ok && bus_.write(scanDriftRowAddr(q, cells), buf, (uint8_t)((cells + 1) * 2));
+    }
+    for (uint16_t at = 0; ok && at < sizeof(plan->desc); at += 112) {
+        const uint16_t n = sizeof(plan->desc) - at < 112 ? sizeof(plan->desc) - at : 112;
+        ok = bus_.write((uint16_t)(kScanTableAddr + at), plan->desc + at, (uint8_t)n);
+    }
+    const uint8_t ch = plan->ch;
+    delete plan;
+    if (!ok) return true;                 // an I2C error: tried again on the next service()
+    reg(0, t_.ld);
+    reg(6, stvPp(fm_, xtal_, t_.ld, lineHz()));
+    reg(1, 4);
+    ddWritten_ = 0xFF;
+    reg(2, ch);
+    reg(3, kDisplayOn);
+    displayOn_ = true;
+    scanShown_ = true;
+    return true;
 }
 
 void Stv9426::hideScanlines() {

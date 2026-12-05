@@ -10,9 +10,10 @@ refer to brisma/gbsc-pro.
 ### Picture
 - **OSD scanlines** (PRO, Advanced, Picture): the menu chip draws a dark line on one output line of every source
   line, over the picture: **Fine dither** (a pseudo-dither: every other dot, about half as dark) or **Solid**. They
-  need an exact scale, a whole number of output lines per source line (240p at 960p, or at 1080p with integer scale):
-  with another scale nothing is drawn. **OSD scanline line** (Detail) picks which output line they darken. Opening
-  the menu hides them while it is open.
+  follow the scale: exact at a whole number of output lines per source line (240p at 960p, or at 1080p with integer
+  scale), and at 1200p, where a source line is 4.995 output lines, they follow the one source line that gets 4. With
+  a scale far from a whole number (1080p without integer scale) nothing is drawn. **OSD scanline line** (Detail)
+  picks which output line they darken. Opening the menu hides them while it is open.
 
 ## 3.0.0-beta4 - 2026-12-01
 

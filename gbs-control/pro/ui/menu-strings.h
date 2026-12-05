@@ -378,7 +378,7 @@
     S(H_SCANLINES, "Dark lines between the picture lines as on a CRT. Stronger settings darken the picture.") \
     S(H_FILTER, "How pixels look when scaled. Sharp: crisp edges. Smooth: soft edges that blend dithering.") \
     S(H_SCAN_STRENGTH, "How dark the scanlines are. Lower is darker. The Scanlines row sets it too.") \
-    S(H_OSD_SCANLINES, "Lines drawn by the menu chip. Fine dither: every other dot. Needs an exact scale: 240p at 960p.") \
+    S(H_OSD_SCANLINES, "Lines drawn by the menu chip. Fine dither: every other dot. For 240p at 960p or 1200p.") \
     S(H_OSD_SCAN_POS, "Which output line of each source line the OSD scanlines darken.") \
     S(H_LINE_FILTER, "Smooths the picture vertically. Every Filter choice turns it on.") \
     S(H_RGBHV_SCALING, "Upscales VGA sources of 640x480 and lower. Off passes them through unscaled.") \

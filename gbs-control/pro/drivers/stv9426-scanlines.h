@@ -44,4 +44,44 @@ uint8_t scanPeriod(uint16_t vscale, bool lineDoubled);
 // Lines from the vertical sync to the first strip: the picture's first line plus the user's position (0..7, taken
 // modulo the period; 0 = the line the first strip's last line falls on), kept within 1..255
 uint8_t scanTop(uint16_t firstLine, uint8_t period, uint8_t position);
+
+// Drift: a scale close to a whole number of lines but not exactly one. 1200 lines from 240p is VSCALE 410 for 409.6:
+// 4.995 output lines per source line, so one source line in about 200 gets 4 lines instead of 5. The lines are
+// followed instead of drawn at a fixed period: source lines go in blocks of k, one strip CH = k x P - 1 lines high
+// each (P the nearest whole period), with a spacing strip after it for what is left to the next block (0, 1 or 2
+// lines). The dark lines of a block are at the source lines' own end lines, so a block with a short or long source
+// line gets its own character: at most kDriftMaxPatterns of them per screen. The table is longer than the exact
+// case's, so the drift layout uses more of the RAM (the menu writes all of it again on power-on):
+//   0x000-0x14F descriptor table (page 0, kDriftSlots)
+//   0x156-0x1C7 the characters (UDC 9..11)
+//   0x1C8-      the code rows, (cells + 1) x 2 bytes each, one per character
+const uint8_t kDriftSlots = 168;
+const uint8_t kDriftFirstChar = 9;
+const uint8_t kDriftMaxPatterns = 3;
+const uint8_t kDriftMaxK = 3;
+const uint16_t kDriftRowAddr = 0x1C8;
+const uint8_t kDriftMaxCells = 63;
+// Where a source line ends within its last output line (x 65536). Measured on a PRO at 1200 lines (VSCALE 410,
+// 2026-12-05): the edges between source lines sit at 4.39..4.43 + 4.995 x i lines (circular fit, 0.007 spread over
+// 12 frames, the same after three preset loads), so 4.41 + 1 - 4.995 = 0.41; 0.40 put the slip where the captures
+// had it (96 % of the lines on their last output line at 0.445, all misses just before the slip)
+uint32_t const kDriftPhase16 = 26214;
+
+uint32_t scanRate16(uint16_t vscale, bool lineDoubled);   // output lines per source line x 65536, 0 if bypassed
+struct ScanDrift {
+    uint8_t period, k, ch, patterns;
+    uint8_t off[kDriftMaxPatterns][kDriftMaxK];   // a pattern's dark lines from its strip's first line
+    uint8_t dark[kDriftMaxPatterns];              // how many (k; fewer in no pattern today)
+    uint8_t slots;                                // descriptors used before the filler
+    uint8_t desc[kDriftSlots * 2];
+};
+inline uint16_t scanDriftRowAddr(uint8_t pattern, uint8_t cells) {
+    return (uint16_t)(kDriftRowAddr + pattern * (cells + 1) * 2);
+}
+// rate16 within 2 % of a whole period 4..7; top: lines from the vertical sync to the picture's first line plus the
+// position; lines: picture lines to cover; cells: cells per code row. false: not followable (too far from a whole
+// period, more characters or descriptors than there is room for)
+bool scanDriftPlan(uint32_t rate16, uint32_t phase16, uint16_t top, uint16_t lines, uint8_t cells, ScanDrift& out);
+void scanDriftChar(uint8_t mode, const uint8_t* off, uint8_t n, uint8_t ch, uint8_t out[38]);
+void scanDriftRow(uint8_t charNum, uint8_t cells, uint8_t* out);   // (cells + 1) x 2 bytes
 }

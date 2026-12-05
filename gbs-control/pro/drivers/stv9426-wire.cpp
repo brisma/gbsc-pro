@@ -85,8 +85,13 @@ void osdReadWindow() {
         // OSD scanlines: a period only when the scaler gives every source line the same whole number of output
         // lines (stv::scanPeriod); 15 kHz sources are two memory lines per source line
         const bool doubled = rto->videoStandardInput == 1 || rto->videoStandardInput == 2;
-        const uint8_t period = GBS::VDS_VSCALE_BYPS::read() ? 0 : stv::scanPeriod(GBS::VDS_VSCALE::read(), doubled);
-        gDriver.setScanlines(uopt->osdScanlines, period, stv::scanTop(gDriver.firstLine(), period, uopt->osdScanPos));
+        const bool byps = GBS::VDS_VSCALE_BYPS::read();
+        const uint16_t vscale = GBS::VDS_VSCALE::read();
+        const uint8_t period = byps ? 0 : stv::scanPeriod(vscale, doubled);
+        // no exact period: the lines followed through the drift (stv::scanDriftPlan), from the nearest period's top
+        const uint32_t rate16 = (period || byps) ? 0 : stv::scanRate16(vscale, doubled);
+        const uint8_t near = period ? period : (uint8_t)((rate16 + 32768) >> 16);
+        gDriver.setScanlines(uopt->osdScanlines, period, stv::scanTop(gDriver.firstLine(), near, uopt->osdScanPos), rate16);
     } else if (rto->presetID == 0x22) {
         stvVgaPassWindow(gBypassLines, gBypassFh, gBypassSync, w);
     } else {

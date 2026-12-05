@@ -69,4 +69,81 @@ uint8_t scanTop(uint16_t firstLine, uint8_t period, uint8_t position) {
     while (t > 255) t = (uint16_t)(t - period);
     return (uint8_t)(t ? t : period);
 }
+
+uint32_t scanRate16(uint16_t vscale, bool lineDoubled) {
+    if (!vscale || vscale >= 1024) return 0;
+    return (uint32_t)(((uint64_t)1024 * (lineDoubled ? 2 : 1) << 16) / vscale);
+}
+
+static void putDark(uint8_t mode, uint8_t n, uint8_t ch, uint8_t idx, uint8_t out[38]) {
+    const uint16_t bits = mode == SCAN_SOLID ? 0xFFF : (idx & 1) ? 0x555 : 0xAAA;
+    const uint8_t s = scanSlice(n, ch);
+    out[2 * s] = (uint8_t)(bits & 0xFF);
+    out[2 * s + 1] = (uint8_t)(bits >> 8);
+}
+
+void scanDriftChar(uint8_t mode, const uint8_t* off, uint8_t n, uint8_t ch, uint8_t out[38]) {
+    memset(out, 0, 38);
+    if (mode == SCAN_OFF) return;
+    for (uint8_t i = 0; i < n; i++)
+        if (off[i] < ch) putDark(mode, off[i], ch, i, out);
+}
+
+void scanDriftRow(uint8_t charNum, uint8_t cells, uint8_t* out) {
+    for (uint8_t c = 0; c < cells; c++) {
+        out[2 * c] = kAttr;
+        out[2 * c + 1] = (uint8_t)(0x80 | charNum);
+    }
+    out[2 * cells] = 0x00;
+    out[2 * cells + 1] = kEndOfLine;
+}
+
+// the last output line of source line i, from the picture's first line
+static int32_t endLine(uint32_t rate16, uint32_t phase16, uint32_t i) {
+    return (int32_t)(((uint64_t)phase16 + (uint64_t)(i + 1) * rate16) >> 16) - 1;
+}
+
+bool scanDriftPlan(uint32_t rate16, uint32_t phase16, uint16_t top, uint16_t lines, uint8_t cells, ScanDrift& out) {
+    memset(&out, 0, sizeof(out));
+    const uint8_t p = (uint8_t)((rate16 + 32768) >> 16);
+    if (p < 4 || p > 7 || cells == 0 || cells > kDriftMaxCells) return false;
+    const int32_t err = (int32_t)rate16 - ((int32_t)p << 16);
+    if ((err < 0 ? -err : err) * 50 > ((int32_t)p << 16)) return false;   // within 2 %: one slip in 50+ lines
+    uint8_t k = kDriftMaxK;                       // dark offsets up to (k - 1) x (p + 1) within CH = k x p - 1 <= 18
+    while (k > 1 && (k * p - 1 > 18 || (k - 1) * (p + 1) > k * p - 2)) k--;
+    out.period = p;
+    out.k = k;
+    out.ch = (uint8_t)(k * p - 1);
+    const uint32_t n = (uint32_t)(((uint64_t)lines << 16) / rate16) + 2;   // source lines to cover
+    const int32_t first = (int32_t)top + endLine(rate16, phase16, 0);
+    if (first < 1 || first > 255) return false;
+    uint8_t slot = 0;
+    auto put = [&](uint16_t v) {
+        out.desc[2 * slot] = (uint8_t)(v & 0xFF);
+        out.desc[2 * slot + 1] = (uint8_t)(v >> 8);
+        slot++;
+    };
+    put((uint16_t)first);
+    for (uint32_t j = 0; j + k <= n; j += k) {
+        const int32_t e0 = endLine(rate16, phase16, j);
+        uint8_t off[kDriftMaxK];
+        for (uint8_t t = 0; t < k; t++) off[t] = (uint8_t)(endLine(rate16, phase16, j + t) - e0);
+        uint8_t pat = 0xFF;
+        for (uint8_t q = 0; q < out.patterns; q++)
+            if (!memcmp(out.off[q], off, k)) { pat = q; break; }
+        if (pat == 0xFF) {
+            if (out.patterns == kDriftMaxPatterns) return false;
+            pat = out.patterns++;
+            memcpy(out.off[pat], off, k);
+            out.dark[pat] = k;
+        }
+        const int32_t gap = endLine(rate16, phase16, j + k) - e0 - out.ch;   // lines left before the next block
+        if (gap < 0 || gap > 255 || slot + 2 > kDriftSlots - 1) return false;
+        put((uint16_t)(0x8000 | 0x4000 | (scanDriftRowAddr(pat, cells) & 0x3FE)));
+        if (gap) put((uint16_t)gap);
+    }
+    out.slots = slot;
+    while (slot < kDriftSlots) put(255);            // spacing to the next vertical sync
+    return true;
+}
 }
