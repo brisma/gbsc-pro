@@ -6,6 +6,7 @@
 #include "stv9426-timing.h"
 #include "stv9426-bus.h"
 #include "stv9426-shadow.h"
+#include "stv9426-scanlines.h"
 
 class Stv9426 {
 public:
@@ -37,7 +38,12 @@ public:
     bool exclusive() const { return exclusive_; }
     void touch() { gen_++; }              // a writer other than the renderer changed the chip content
     uint16_t generation() const { return gen_; }   // bumps on layout rewrites, power-on and touch()
-    void service(uint32_t nowMs);         // end of loop: pending power-on, flush, delayed display bit
+    void service(uint32_t nowMs);         // end of loop: pending power-on, flush, delayed display bit, scanlines
+    // OSD scanlines (stv9426-scanlines.h): drawn while nothing else uses the chip (menu closed, no exclusive screen,
+    // not always on). mode stv::SCAN_*; period 0 (the scaler's scale is not a whole number of lines) = none;
+    // top: lines from the vertical sync to the first strip (stv::scanTop)
+    void setScanlines(uint8_t mode, uint8_t period, uint8_t top);
+    bool scanlinesShown() const { return scanShown_; }
     void flush();
     StvShadow& shadow() { return shadow_; }
     const StvTiming& timing() const { return t_; }
@@ -81,6 +87,11 @@ private:
     GlyphSlot slots_[stv::kUdcSlots];
     uint16_t glyphClock_ = 0, glyphMisses_ = 0;
     void forgetGlyphs();
+    uint8_t scanMode_ = 0, scanPeriod_ = 0, scanTop_ = 1;
+    bool scanShown_ = false;
+    void serviceScanlines();
+    void showScanlines();
+    void hideScanlines();
 };
 
 // Developer test screen: full layout with title, arrows, 7 rows and help, every colour, every UDC

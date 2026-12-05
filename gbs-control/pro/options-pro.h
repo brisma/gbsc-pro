@@ -34,6 +34,8 @@
     uint8_t picContrast;            /* picture.contrast, 50 = neutral */ \
     uint8_t picSaturation;          /* picture.saturation, 50 = neutral */ \
     uint8_t picSharpness;           /* picture.sharpness: VDS peaking gain, 0 = off */ \
+    uint8_t osdScanlines;           /* picture.osd_scanlines: STV9426 lines over the picture, 0 off, 1 fine dither (pseudo-dither), 2 solid (stv9426-scanlines.h) */ \
+    uint8_t osdScanPos;             /* picture.osd_scanline_position: which output line of each source line they darken */ \
     uint8_t advI2P;                 /* adv.i2p: decoder line doubling (2X) */ \
     uint8_t advSmooth;              /* adv.smooth: needs 2X */ \
     uint8_t advACE;                 /* adv.ace: adaptive contrast enhancement */ \

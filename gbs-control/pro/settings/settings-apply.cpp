@@ -5,6 +5,7 @@
 #include "../drivers/pt2257.h"
 #include "settings-device.h"
 #include "../input/input-auto-device.h"
+#include "../drivers/stv9426-device.h"
 
 extern userOptions* uopt;
 extern String userCommandBuffer;   // gbs-control.ino deferred command queue
@@ -25,7 +26,9 @@ void settingsApply(uint16_t mask) {
     }
     if (mask & APPLY_COLOR) applyPictureColor();
     if (mask & APPLY_PICTURE) { applyPictureSharpness(); applyScanlineStrength(); }
-    // APPLY_OSD: nothing to do, the menu renderer reads uopt->osdTheme on every draw
+    // APPLY_OSD: the menu renderer reads uopt->osdTheme on every draw; the OSD scanlines follow from the window read
+    // (osdDriverLoop, not from web handlers: I2C)
+    if (mask & APPLY_OSD) osdWindowSoon();
     if (mask & APPLY_AUDIO) { PT2257_setVolume(uopt->volume); PT2257_mute(uopt->audioMuted || pt2257Silent(uopt->volume)); }
     if (mask & APPLY_PRESET) gSettingsPresetPending = true;   // heavy: run from loop, not from web handlers
 }

@@ -170,6 +170,7 @@ static const MenuNode kOutput[] SET_PROGMEM = {
 static const MenuNode kPicture[] SET_PROGMEM = {
     CHO(S_FILTER, H_FILTER, CH_FILTER, P_NONE, 0),
     CHO(S_SCANLINES, H_SCANLINES, CH_SCANLINES, P_SCANLINES_OK, 0),
+    SET(S_OSD_SCANLINES, H_OSD_SCANLINES, pic_osd_scanlines, P_NONE, 0, NF_ADVANCED),
     SET(S_BRIGHTNESS, H_PIC_BRIGHTNESS, pic_brightness, P_NONE, 0, 0),
     SET(S_CONTRAST, H_PIC_CONTRAST, pic_contrast, P_NONE, 0, 0),
     SET(S_SATURATION, H_PIC_SATURATION, pic_saturation, P_NONE, 0, 0),
@@ -180,6 +181,7 @@ static const MenuNode kPicture[] SET_PROGMEM = {
     SET(S_LINE_FILTER, H_LINE_FILTER, pic_line_filter, P_NONE, 0, NF_ADVANCED),
     SET(S_STEP_RESPONSE, H_STEP_RESPONSE, pic_step_resp, P_NONE, 0, NF_ADVANCED),
     SET(S_SCAN_STRENGTH, H_SCAN_STRENGTH, pic_scan_strength, P_SCANLINES_OK, OPTS_STEP16, NF_ADVANCED),
+    SET(S_OSD_SCAN_POS, H_OSD_SCAN_POS, pic_osd_scan_pos, P_NONE, 0, NF_ADVANCED),
     HEAD(S_COLOR),
     SET(S_RED, H_RED, pic_red, P_NONE, 0, NF_ADVANCED),
     SET(S_GREEN, H_GREEN, pic_green, P_NONE, 0, NF_ADVANCED),

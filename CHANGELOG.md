@@ -5,6 +5,15 @@ its flasher. Releases 1.0 to 1.3 were published by [RetroScaler](https://github.
 1.2.3 ADV CLI on they come from [brisma/gbsc-pro](https://github.com/brisma/gbsc-pro). Issue numbers without a link
 refer to brisma/gbsc-pro.
 
+## 3.0.0-beta5
+
+### Picture
+- **OSD scanlines** (PRO, Advanced, Picture): the menu chip draws a dark line on one output line of every source
+  line, over the picture: **Fine dither** (a pseudo-dither: every other dot, about half as dark) or **Solid**. They
+  need an exact scale, a whole number of output lines per source line (240p at 960p, or at 1080p with integer scale):
+  with another scale nothing is drawn. **OSD scanline line** (Detail) picks which output line they darken. Opening
+  the menu hides them while it is open.
+
 ## 3.0.0-beta4 - 2026-12-01
 
 This beta is mostly about keeping the sync. Adaptive Sync now has three modes and looks for the right limit by itself
