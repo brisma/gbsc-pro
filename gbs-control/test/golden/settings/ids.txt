@@ -54,6 +54,8 @@ picture.scanline_strength
 picture.deinterlace adaptive=0 bob=1
 picture.line_filter on=1 off=0
 picture.sharpness
+picture.osd_scanlines off=0 fine_dither=1 solid=2
+picture.osd_scanline_position
 picture.rgbhv_scaling on=1 off=0
 picture.step_response on=1 off=0
 picture.red

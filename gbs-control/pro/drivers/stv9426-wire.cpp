@@ -9,6 +9,7 @@
 #include "../log/log.h"
 
 extern runTimeOptions* rto;
+extern userOptions* uopt;
 typedef TV5725<GBS_ADDR> GBS;
 static const uint8_t kStvAddr = 0x5D;   // STV9426 I2C address
 uint32_t osdSourceLineHz();   // gbs-control.ino: source lines x field rate, 0 when unknown
@@ -81,11 +82,18 @@ void osdReadWindow() {
             stvVdsLines(GBS::VDS_VS_ST::read(), GBS::VDS_VS_SP::read(), GBS::VDS_DIS_VB_ST::read(),
                         GBS::VDS_DIS_VB_SP::read(), GBS::VDS_VSYNC_RST::read(), first, active))
             gDriver.setLines(first, active);
+        // OSD scanlines: a period only when the scaler gives every source line the same whole number of output
+        // lines (stv::scanPeriod); 15 kHz sources are two memory lines per source line
+        const bool doubled = rto->videoStandardInput == 1 || rto->videoStandardInput == 2;
+        const uint8_t period = GBS::VDS_VSCALE_BYPS::read() ? 0 : stv::scanPeriod(GBS::VDS_VSCALE::read(), doubled);
+        gDriver.setScanlines(uopt->osdScanlines, period, stv::scanTop(gDriver.firstLine(), period, uopt->osdScanPos));
     } else if (rto->presetID == 0x22) {
         stvVgaPassWindow(gBypassLines, gBypassFh, gBypassSync, w);
     } else {
         stvBypassWindow(gBypassLines, gBypassFh, w);
     }
+    if (rto->outModeHdBypass || rto->presetID == 0x21 || rto->presetID == 0x22)
+        gDriver.setScanlines(stv::SCAN_OFF, 0, 1);   // no scaler: no lines to follow
     gDriver.setWindow(w);
 }
 

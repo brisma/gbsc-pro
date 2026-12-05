@@ -96,6 +96,7 @@ void Stv9426::setOutput(StvOutStd s, uint32_t fhHz, uint16_t activeLines, uint16
     t_ = stvTimingForRate(s, fhHz, xtal_, activeLines);
     override_ = false;
     if (powered_) writeActiveTiming();
+    scanShown_ = false;                   // the scanlines again with the new line duration
 }
 
 void Stv9426::setTimingOverride(uint8_t ld, uint8_t dd, uint8_t ch) {
@@ -129,6 +130,7 @@ bool Stv9426::setLayout(const Layout& l, uint8_t ch) {
 
 void Stv9426::powerOn(uint32_t nowMs) {
     wantOn_ = false;
+    scanShown_ = false;                   // the menu's table, characters and timing replace the scanlines below
     gen_++;
     forgetGlyphs();                       // the chip RAM may have been lost while closed
     writeActiveTiming();
@@ -167,6 +169,60 @@ void Stv9426::service(uint32_t nowMs) {
         displayOn_ = true;
         displayPending_ = false;
     }
+    serviceScanlines();
+}
+
+void Stv9426::setScanlines(uint8_t mode, uint8_t period, uint8_t top) {
+    if (mode == scanMode_ && period == scanPeriod_ && top == scanTop_) return;
+    scanMode_ = mode;
+    scanPeriod_ = period;
+    scanTop_ = top ? top : 1;
+    if (scanShown_) hideScanlines();      // service() draws the new ones
+}
+
+void Stv9426::serviceScanlines() {
+    if (powered_ || exclusive_ || alwaysOn_) {   // the menu, a test screen or the A/B mode owns the chip
+        scanShown_ = false;
+        return;
+    }
+    const bool want = scanMode_ != SCAN_OFF && scanPeriod_ != 0;
+    if (want && !scanShown_) showScanlines();
+    else if (!want && scanShown_) hideScanlines();
+}
+
+// The table, character and row overwrite the menu's (page 0 and UDC slots): its glyphs are forgotten, and
+// powerOn() sends its table and text again
+void Stv9426::showScanlines() {
+    const uint8_t ch = scanStripHeight(scanPeriod_);
+    uint8_t c[38], row[kScanRowBytes], desc[kScanTableSlots * 2];
+    scanChar(scanMode_, scanPeriod_, c);
+    scanRow(row);
+    if (!ch || !scanDescriptors(scanTop_, ch, (uint16_t)(activeLines() + scanPeriod_), desc)) return;
+    reg(3, kDisplayOff);
+    displayOn_ = false;
+    forgetGlyphs();                       // (layout_ stays: powerOn() writes the menu's table from it)
+    bool ok = bus_.write(kScanCharAddr, c, sizeof(c));
+    ok = ok && bus_.write(kScanRowAddr, row, sizeof(row));
+    ok = ok && bus_.write(kScanTableAddr, desc, 128);                   // OsdBus lengths are 8-bit: two halves
+    ok = ok && bus_.write((uint16_t)(kScanTableAddr + 128), desc + 128, (uint8_t)(sizeof(desc) - 128));
+    if (!ok) return;                      // an I2C error: tried again on the next service()
+    reg(0, t_.ld);                        // the output's line duration (pixel clock within the PLL's range)
+    reg(6, stvPp(fm_, xtal_, t_.ld, lineHz()));
+    reg(1, 4);                            // DD minimum: the cells run to the end of the line
+    ddWritten_ = 0xFF;
+    reg(2, ch);
+    reg(3, kDisplayOn);
+    displayOn_ = true;
+    scanShown_ = true;
+}
+
+void Stv9426::hideScanlines() {
+    scanShown_ = false;
+    if (powered_ || exclusive_ || alwaysOn_) return;
+    reg(3, kDisplayOff);                  // as powerOff()
+    displayOn_ = false;
+    reg(0, STV_LD_IDLE);
+    reg(6, stvPp(fm_, xtal_, STV_LD_IDLE, lineHz()));
 }
 
 void Stv9426::romDump(void (*line)(const char* text, void* ctx), void* ctx, uint16_t from, uint16_t lines) {

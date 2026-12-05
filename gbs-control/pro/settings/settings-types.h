@@ -17,7 +17,7 @@ enum : uint16_t {
     APPLY_ADV_FILTERS = 1 << 4,   // shaping + comb filters
     APPLY_COLOR       = 1 << 5,   // TV5725 RGB offsets
     APPLY_PRESET      = 1 << 6,   // reload the scaler preset (deferred to loop)
-    APPLY_OSD         = 1 << 7,   // OSD theme
+    APPLY_OSD         = 1 << 7,   // OSD theme, OSD scanlines
     APPLY_AUDIO       = 1 << 8,   // PT2257 volume/mute
     APPLY_PICTURE     = 1 << 11,  // TV5725 peaking gains (picture.sharpness), scanline strength, no preset reload
 };
