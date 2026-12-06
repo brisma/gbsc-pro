@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include "../util/pgm.h"
 #include <string.h>
+#include <new>
 #include "stv9426-driver.h"
 #include "stv9426-udc.h"
 using namespace stv;
@@ -78,8 +79,17 @@ void Stv9426::applyDd() {
 void Stv9426::setWindow(const StvWindow& w) {
     bool same = w.valid == win_.valid && w.htotal == win_.htotal && w.hsSp == win_.hsSp && w.act0 == win_.act0 &&
                 w.act1 == win_.act1;
+    const uint8_t ld = scanLd();
     win_ = w;
     if (!same) applyDd();
+    if (scanShown_ && scanLd() != ld) scanShown_ = false;   // service() draws them again on the new line
+}
+
+// A line's OSD dots on the same scaler pixel columns: the LD whose OSD pixel is nearest a whole number of them (the
+// TV5725 counts VDS_HSYNC_RST + 1 pixels a line). The menu keeps the output's own LD
+uint8_t Stv9426::scanLd() const {
+    const uint16_t clocks = win_.valid && win_.htotal ? (uint16_t)(win_.htotal + 1) : 0;
+    return stvLdAligned(lineHz(), xtal_, fm_, clocks);
 }
 
 void Stv9426::setHAlign(uint8_t align) {
@@ -96,6 +106,7 @@ void Stv9426::setOutput(StvOutStd s, uint32_t fhHz, uint16_t activeLines, uint16
     t_ = stvTimingForRate(s, fhHz, xtal_, activeLines);
     override_ = false;
     if (powered_) writeActiveTiming();
+    scanShown_ = false;                   // the scanlines again with the new line duration
 }
 
 void Stv9426::setTimingOverride(uint8_t ld, uint8_t dd, uint8_t ch) {
@@ -129,6 +140,7 @@ bool Stv9426::setLayout(const Layout& l, uint8_t ch) {
 
 void Stv9426::powerOn(uint32_t nowMs) {
     wantOn_ = false;
+    scanShown_ = false;                   // the menu's table, characters and timing replace the scanlines below
     gen_++;
     forgetGlyphs();                       // the chip RAM may have been lost while closed
     writeActiveTiming();
@@ -160,13 +172,113 @@ void Stv9426::service(uint32_t nowMs) {
     lastService_ = nowMs;
     if (wantOn_ && !powered_) powerOn(nowMs);
     wantOn_ = false;
-    flush();
+    if (!scanShown_) flush();             // the drift scanlines use the text RAM: the text goes in after powerOn()
     // the display bit only over a stored table and a clean text buffer (an I2C error retries on the next call)
     if (displayPending_ && (int32_t)(nowMs - displayAt_) >= 0 && layout_.count && !shadow_.dirty()) {
         reg(3, kDisplayOn);
         displayOn_ = true;
         displayPending_ = false;
     }
+    serviceScanlines();
+}
+
+void Stv9426::setScanlines(uint8_t mode, uint8_t period, uint8_t top, uint32_t rate16) {
+    if (mode == scanMode_ && period == scanPeriod_ && top == scanTop_ && rate16 == scanRate16_) return;
+    scanMode_ = mode;
+    scanPeriod_ = period;
+    scanTop_ = top ? top : 1;
+    scanRate16_ = period ? 0 : rate16;
+    if (scanShown_) hideScanlines();      // service() draws the new ones
+}
+
+void Stv9426::serviceScanlines() {
+    if (powered_ || exclusive_ || alwaysOn_) {   // the menu, a test screen or the A/B mode owns the chip
+        scanShown_ = false;
+        return;
+    }
+    const bool want = scanMode_ != SCAN_OFF && (scanPeriod_ != 0 || scanRate16_ != 0);
+    if (want && !scanShown_) showScanlines();
+    else if (!want && scanShown_) hideScanlines();
+}
+
+// The table, character and row overwrite the menu's (page 0 and UDC slots): its glyphs are forgotten, and
+// powerOn() sends its table and text again
+void Stv9426::showScanlines() {
+    if (!scanPeriod_) {
+        if (!showDrift()) scanRate16_ = 0;    // not followable: nothing drawn until the next setScanlines()
+        return;
+    }
+    const uint8_t ch = scanStripHeight(scanPeriod_);
+    uint8_t c[38], row[kScanRowBytes], desc[kScanTableSlots * 2];
+    scanChar(scanMode_, scanPeriod_, c);
+    scanRow(row);
+    if (!ch || !scanDescriptors(scanTop_, ch, (uint16_t)(activeLines() + scanPeriod_), desc)) return;
+    reg(3, kDisplayOff);
+    displayOn_ = false;
+    forgetGlyphs();                       // (layout_ stays: powerOn() writes the menu's table from it)
+    bool ok = bus_.write(kScanCharAddr, c, sizeof(c));
+    ok = ok && bus_.write(kScanRowAddr, row, sizeof(row));
+    ok = ok && bus_.write(kScanTableAddr, desc, 128);                   // OsdBus lengths are 8-bit: two halves
+    ok = ok && bus_.write((uint16_t)(kScanTableAddr + 128), desc + 128, (uint8_t)(sizeof(desc) - 128));
+    if (!ok) return;                      // an I2C error: tried again on the next service()
+    const uint8_t ld = scanLd();          // within the PLL's range, the dots on whole scaler pixels
+    reg(0, ld);
+    reg(6, stvPp(fm_, xtal_, ld, lineHz()));
+    reg(1, 4);                            // DD minimum: the cells run to the end of the line
+    ddWritten_ = 0xFF;
+    reg(2, ch);
+    reg(3, kDisplayOn);
+    displayOn_ = true;
+    scanShown_ = true;
+}
+
+// Drift layout (stv::scanDriftPlan): a character and a code row per block pattern, the longer table in 8-bit writes
+bool Stv9426::showDrift() {
+    const uint8_t ld = scanLd();
+    const uint8_t cells = ld < kDriftMaxCells ? ld : kDriftMaxCells;   // >= the cells a line holds after DD 4
+    ScanDrift* plan = new (std::nothrow) ScanDrift;   // ~350 bytes: off the loop's stack
+    if (!plan) return false;
+    if (!scanDriftPlan(scanRate16_, kDriftPhase16, scanTop_, (uint16_t)(activeLines() + 16), cells, *plan)) {
+        delete plan;
+        return false;
+    }
+    reg(3, kDisplayOff);
+    displayOn_ = false;
+    forgetGlyphs();
+    bool ok = true;
+    uint8_t buf[(kDriftMaxCells + 1) * 2];
+    for (uint8_t q = 0; ok && q < plan->patterns; q++) {
+        uint8_t c[38];
+        scanDriftChar(scanMode_, plan->off[q], plan->dark[q], plan->ch, c);
+        ok = bus_.write((uint16_t)(38 * (kDriftFirstChar + q)), c, sizeof(c));
+        scanDriftRow((uint8_t)(kDriftFirstChar + q), cells, buf);
+        ok = ok && bus_.write(scanDriftRowAddr(q, cells), buf, (uint8_t)((cells + 1) * 2));
+    }
+    for (uint16_t at = 0; ok && at < sizeof(plan->desc); at += 112) {
+        const uint16_t n = sizeof(plan->desc) - at < 112 ? sizeof(plan->desc) - at : 112;
+        ok = bus_.write((uint16_t)(kScanTableAddr + at), plan->desc + at, (uint8_t)n);
+    }
+    const uint8_t ch = plan->ch;
+    delete plan;
+    if (!ok) return true;                 // an I2C error: tried again on the next service()
+    reg(0, ld);
+    reg(6, stvPp(fm_, xtal_, ld, lineHz()));
+    reg(1, 4);
+    ddWritten_ = 0xFF;
+    reg(2, ch);
+    reg(3, kDisplayOn);
+    displayOn_ = true;
+    scanShown_ = true;
+    return true;
+}
+
+void Stv9426::hideScanlines() {
+    scanShown_ = false;
+    if (powered_ || exclusive_ || alwaysOn_) return;
+    reg(3, kDisplayOff);                  // as powerOff()
+    displayOn_ = false;
+    reg(0, STV_LD_IDLE);
+    reg(6, stvPp(fm_, xtal_, STV_LD_IDLE, lineHz()));
 }
 
 void Stv9426::romDump(void (*line)(const char* text, void* ctx), void* ctx, uint16_t from, uint16_t lines) {

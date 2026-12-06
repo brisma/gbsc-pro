@@ -17,6 +17,7 @@
     OPT(OPT_THEMES,    "GBSC PRO|Classic|Light|Retro") \
     OPT(OPT_OSD_POS,   "Top left|Top|Top right|Center left|Center|Center right|Bottom left|Bottom|Bottom right") \
     OPT(OPT_OSD_TIME,  "5s|10s|15s|30s|60s|10min") \
+    OPT(OPT_OSD_SCAN,  "Off|Fine dither|Solid|Beam")   /* picture.osd_scanlines: fine dither = a pseudo-dither, every other OSD pixel (stv9426-scanlines.h) */ \
     OPT(OPT_PRESETS,   "960p=0|480p=1|Custom=2|720p=3|1024p=4|1080p=5|1200p=7|Downscale=6@original|Bypass=10@original") \
     OPT(OPT_ASPECT,    "Auto|Force 4:3|Full")   /* the picture's width in the frame (pro/picture/geometry.h) */ \
     OPT(OPT_STYLE50,   "PAL TV|Full height|As 60Hz")   /* the picture of a 50 Hz source */ \
@@ -109,6 +110,8 @@
     SETTING(pic_deint,         "picture.deinterlace",   Enum, deintMode,                     0,      0, 1,      Profile, APPLY_PRESET,      OPT_DEINT,   0, CAP_NONE) \
     SETTING(pic_line_filter,   "picture.line_filter",   Bool, wantVdsLineFilter,             1,      0, 1,      Profile, APPLY_PRESET,      nullptr,     0, CAP_NONE) \
     SETTING(pic_sharpness,     "picture.sharpness",     U8,   picSharpness,                  22,     0, 31,     Profile, APPLY_PICTURE,     nullptr,     0, CAP_NONE) \
+    SETTING(pic_osd_scanlines, "picture.osd_scanlines", Enum, osdScanlines,                  0,      0, 3,      Profile, APPLY_OSD,         OPT_OSD_SCAN, 0, CAP_OSD) \
+    SETTING(pic_osd_scan_pos,  "picture.osd_scanline_position", U8, osdScanPos,              0,      0, 7,      Profile, APPLY_OSD,         nullptr,     0, CAP_OSD) \
     SETTING(pic_rgbhv_scale,   "picture.rgbhv_scaling", Bool, preferScalingRgbhv,            1,      0, 1,      Profile, APPLY_PRESET,      nullptr,     0, CAP_NONE) \
     SETTING(pic_step_resp,     "picture.step_response", Bool, wantStepResponse,              1,      0, 1,      Profile, APPLY_PRESET,      nullptr,     0, CAP_NONE) \
     SETTING(pic_red,           "picture.red",           U8,   gbsColorR,                     128,    0, 255,    Profile, APPLY_COLOR,       nullptr,     0, CAP_NONE) \

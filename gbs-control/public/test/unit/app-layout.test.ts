@@ -135,7 +135,9 @@ test("Settings follow the signal chain and place every row once", async () => {
   assert.equal(where.get("menu:input/sync-dejitter"), "input");
   assert.equal(where.get("menu:output/hdmi-black"), "output");
   assert.equal(where.get("menu:output/hdmi-white"), "output");
-  assert.equal(where.size, 71);   // the rows of the former Input, Output, Picture and Screen sections, none lost
+  assert.equal(where.get("menu:picture/osd-scanlines"), "picture");
+  assert.equal(where.get("menu:picture/osd-scanline-line"), "picture");
+  assert.equal(where.size, 73);   // the rows of the former Input, Output, Picture and Screen sections, none lost, + OSD scanlines
 });
 
 test("old section bookmarks land on the new pages", async () => {

@@ -93,6 +93,7 @@ const PICTURE: Section = { id: "picture", title: "Picture", icon: "image", hint:
   { title: "Look", rows: [
     { kind: "cards", ref: m("picture/filter"), icon: "filter", look: "filter" },
     { kind: "cards", ref: m("picture/scanlines"), icon: "gradient", look: "scanlines" },
+    { kind: "inline", ref: m("picture/osd-scanlines"), icon: "texture" },
     { kind: "stepper", ref: m("picture/brightness"), icon: "brightness_6" },
     { kind: "stepper", ref: m("picture/contrast"), icon: "contrast" },
     { kind: "stepper", ref: m("picture/saturation"), icon: "palette" },
@@ -102,6 +103,7 @@ const PICTURE: Section = { id: "picture", title: "Picture", icon: "image", hint:
     { kind: "stepper", ref: m("picture/sharpness"), icon: "details" },
     { kind: "toggle", ref: m("picture/line-filter"), icon: "power_input" },
     { kind: "toggle", ref: m("picture/color-sharpness"), icon: "grain" },
+    { kind: "stepper", ref: m("picture/osd-scanline-line"), icon: "format_line_spacing" },
   ] },
   { title: "Color", rows: [
     { kind: "stepper", ref: m("picture/red"), icon: "circle", tint: "red" },
