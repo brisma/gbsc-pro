@@ -12,6 +12,10 @@ uint32_t stvLineHz(StvOutStd s);               // nominal F_H
 uint16_t stvActiveLines(StvOutStd s);          // visible lines of the output (OSD overlay placement)
 uint8_t stvFm(uint32_t xtalHz);                // ceil(100 MHz / xtal) - 3, clamped 0..15 (8 MHz → 10)
 uint8_t stvLdFor(uint32_t fh, uint32_t xtalHz, uint8_t fm);   // largest LD in 32..63 within the PLL limits
+// The LD within the PLL limits whose OSD pixel (12 x (LD + 1) per line) is closest to a whole number of the line's
+// lineClocks scaler pixels: the OSD scanlines' dots then fall on the same pixel columns along the line. lineClocks 0:
+// stvLdFor. Ties: the larger LD
+uint8_t stvLdAligned(uint32_t fh, uint32_t xtalHz, uint8_t fm, uint16_t lineClocks);
 uint8_t stvPp(uint8_t fm, uint32_t xtalHz, uint8_t ld, uint32_t fh);
 uint8_t stvDdFor(uint8_t ld);                  // left edge of LD 63 / DD 38 as a fraction of the line, moved
                                                // left when 30 cells would not end within 95% of the line

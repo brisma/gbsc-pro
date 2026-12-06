@@ -15,7 +15,8 @@ refer to brisma/gbsc-pro.
   a scale far from a whole number (1080p without integer scale) nothing is drawn. **OSD scanline line** (Detail)
   picks which output line they darken. Opening the menu hides them while it is open. **Beam** adds a light dither
   line on each side of the solid one (one dot in four, the same dots above and below), so the gap between source
-  lines fades on both sides as on a CRT.
+  lines fades on both sides as on a CRT. The dots keep to the same pixel columns across the screen: the menu chip's
+  pixel is set to the closest whole number of output pixels on the line (6 at 1600x1200, 5 at 960p).
 
 ## 3.0.0-beta4 - 2026-12-01
 

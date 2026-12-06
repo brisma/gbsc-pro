@@ -57,6 +57,18 @@ void test_timing_all_standards_within_pll_limit(void) {
 
 // A menu row shorter than the 18-line ROM glyph shows a strip of stray pixels under every row (720p had CH 16, fixed
 // with CH 18). The 15 kHz outputs are left out: 240/288 lines, not checked at a TV yet.
+// OSD scanlines: the LD whose OSD pixel is a whole number of scaler pixels, so the dots repeat on the same columns
+void test_ld_aligned_to_the_scaler_line(void) {
+    TEST_ASSERT_EQUAL_UINT8(62, stvLdAligned(60000, 8000000UL, 10, 0));      // no line: stvLdFor
+    TEST_ASSERT_EQUAL_UINT8(44, stvLdAligned(60000, 8000000UL, 10, 2705));   // 960p: 540 x 5 = 2700, 5 left
+    TEST_ASSERT_EQUAL_UINT8(59, stvLdAligned(60000, 8000000UL, 10, 2164));   // 720 x 3 = 540 x 4 = 2160: the larger LD
+    TEST_ASSERT_EQUAL_UINT8(59, stvLdAligned(60000, 8000000UL, 10, 2160));   // 3 and 4 px both exact: finer dots
+    for (uint16_t clocks = 1000; clocks < 4096; clocks += 7) {
+        uint8_t ld = stvLdAligned(74040, 8000000UL, 10, clocks);
+        TEST_ASSERT_TRUE(ld >= 32 && ld <= stvLdFor(74040, 8000000UL, 10));   // never above the PLL's limit
+    }
+}
+
 void test_menu_rows_hold_the_whole_glyph(void) {
     for (uint8_t s = 0; s < OUT_STD_COUNT; s++) {
         if (s == OUT_15K60 || s == OUT_15K50) continue;
@@ -476,5 +488,6 @@ int main() {
     RUN_TEST(test_dd_narrow_window_keeps_left_centre_right_order);
     RUN_TEST(test_dd_without_a_window_is_the_legacy_edge);
     RUN_TEST(test_dd_stays_inside_the_line);
+    RUN_TEST(test_ld_aligned_to_the_scaler_line);
     return UNITY_END();
 }

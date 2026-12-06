@@ -91,6 +91,7 @@ private:
     uint8_t scanMode_ = 0, scanPeriod_ = 0, scanTop_ = 1;
     uint32_t scanRate16_ = 0;
     bool scanShown_ = false;
+    uint8_t scanLd() const;               // the scanlines' LD: stvLdAligned on the scaler's line
     bool showDrift();
     void serviceScanlines();
     void showScanlines();

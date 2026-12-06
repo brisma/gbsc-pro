@@ -79,8 +79,17 @@ void Stv9426::applyDd() {
 void Stv9426::setWindow(const StvWindow& w) {
     bool same = w.valid == win_.valid && w.htotal == win_.htotal && w.hsSp == win_.hsSp && w.act0 == win_.act0 &&
                 w.act1 == win_.act1;
+    const uint8_t ld = scanLd();
     win_ = w;
     if (!same) applyDd();
+    if (scanShown_ && scanLd() != ld) scanShown_ = false;   // service() draws them again on the new line
+}
+
+// A line's OSD dots on the same scaler pixel columns: the LD whose OSD pixel is nearest a whole number of them (the
+// TV5725 counts VDS_HSYNC_RST + 1 pixels a line). The menu keeps the output's own LD
+uint8_t Stv9426::scanLd() const {
+    const uint16_t clocks = win_.valid && win_.htotal ? (uint16_t)(win_.htotal + 1) : 0;
+    return stvLdAligned(lineHz(), xtal_, fm_, clocks);
 }
 
 void Stv9426::setHAlign(uint8_t align) {
@@ -212,8 +221,9 @@ void Stv9426::showScanlines() {
     ok = ok && bus_.write(kScanTableAddr, desc, 128);                   // OsdBus lengths are 8-bit: two halves
     ok = ok && bus_.write((uint16_t)(kScanTableAddr + 128), desc + 128, (uint8_t)(sizeof(desc) - 128));
     if (!ok) return;                      // an I2C error: tried again on the next service()
-    reg(0, t_.ld);                        // the output's line duration (pixel clock within the PLL's range)
-    reg(6, stvPp(fm_, xtal_, t_.ld, lineHz()));
+    const uint8_t ld = scanLd();          // within the PLL's range, the dots on whole scaler pixels
+    reg(0, ld);
+    reg(6, stvPp(fm_, xtal_, ld, lineHz()));
     reg(1, 4);                            // DD minimum: the cells run to the end of the line
     ddWritten_ = 0xFF;
     reg(2, ch);
@@ -224,7 +234,8 @@ void Stv9426::showScanlines() {
 
 // Drift layout (stv::scanDriftPlan): a character and a code row per block pattern, the longer table in 8-bit writes
 bool Stv9426::showDrift() {
-    const uint8_t cells = t_.ld < kDriftMaxCells ? t_.ld : kDriftMaxCells;   // >= the cells a line holds after DD 4
+    const uint8_t ld = scanLd();
+    const uint8_t cells = ld < kDriftMaxCells ? ld : kDriftMaxCells;   // >= the cells a line holds after DD 4
     ScanDrift* plan = new (std::nothrow) ScanDrift;   // ~350 bytes: off the loop's stack
     if (!plan) return false;
     if (!scanDriftPlan(scanRate16_, kDriftPhase16, scanTop_, (uint16_t)(activeLines() + 16), cells, *plan)) {
@@ -250,8 +261,8 @@ bool Stv9426::showDrift() {
     const uint8_t ch = plan->ch;
     delete plan;
     if (!ok) return true;                 // an I2C error: tried again on the next service()
-    reg(0, t_.ld);
-    reg(6, stvPp(fm_, xtal_, t_.ld, lineHz()));
+    reg(0, ld);
+    reg(6, stvPp(fm_, xtal_, ld, lineHz()));
     reg(1, 4);
     ddWritten_ = 0xFF;
     reg(2, ch);

@@ -51,6 +51,23 @@ uint8_t stvLdFor(uint32_t fh, uint32_t xtalHz, uint8_t fm) {
     return 32;
 }
 
+uint8_t stvLdAligned(uint32_t fh, uint32_t xtalHz, uint8_t fm, uint16_t lineClocks) {
+    const uint8_t top = stvLdFor(fh, xtalHz, fm);
+    if (!lineClocks) return top;
+    uint8_t best = top;
+    uint32_t bestLeft = 0xFFFFFFFF;
+    for (int ld = top; ld >= 32; ld--) {
+        if (ld != top && !stvWithinPll((uint8_t)ld, fh, xtalHz, fm)) continue;
+        const uint32_t cells = 12UL * (uint32_t)(ld + 1);       // OSD pixels in a line
+        uint32_t k = (lineClocks + cells / 2) / cells;          // scaler pixels per OSD pixel, nearest whole
+        if (!k) k = 1;
+        const uint32_t whole = k * cells;
+        const uint32_t left = whole > lineClocks ? whole - lineClocks : lineClocks - whole;   // drift over a line
+        if (left < bestLeft) { bestLeft = left; best = (uint8_t)ld; }
+    }
+    return best;
+}
+
 uint8_t stvPp(uint8_t fm, uint32_t xtalHz, uint8_t ld, uint32_t fh) {
     uint64_t num = 8ULL * 2 * (fm + 3) * xtalHz;
     uint64_t den = 12ULL * (ld + 1) * fh;
