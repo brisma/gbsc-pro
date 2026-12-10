@@ -345,3 +345,20 @@ test("Optimize WiFi only in Advanced, on by default", async ({ page, sim }) => {
   await sw.click();
   await expect.poll(() => posts(sim, "/api/settings")).toEqual(["system.wifi_optimize=0"]);
 });
+
+test("Allow WiFi sleep follows Optimize WiFi and can be disabled", async ({ page, sim }) => {
+  const row = () => section(page, "wifi").locator('[data-row$=":menu:system/wifi/allow-wifi-sleep"]').first();
+  await open(page, "wifi");
+  await expect(row()).toHaveCount(0);
+  await page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: /^Adv/ }).click();
+  const rows = section(page, "wifi").locator("[data-row]");
+  const refs = await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-row")));
+  const optimize = refs.findIndex((ref) => ref?.endsWith(":menu:system/wifi/optimize-wifi"));
+  const sleep = refs.findIndex((ref) => ref?.endsWith(":menu:system/wifi/allow-wifi-sleep"));
+  expect(optimize).toBeGreaterThanOrEqual(0);
+  expect(sleep).toBe(optimize + 1);
+  const sw = row().getByRole("switch");
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+  await sw.click();
+  await expect.poll(() => posts(sim, "/api/settings")).toEqual(["system.wifi_allow_sleep=0"]);
+});

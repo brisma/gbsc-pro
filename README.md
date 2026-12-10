@@ -122,6 +122,7 @@ The schematic, the Gerber files and the datasheets of the GBSC PRO are in [hardw
 **WiFi**
 - The scaler's memory clock disturbs the 2.4 GHz radio: **Optimize WiFi** measures it at power-on and picks the
   clock that disturbs it least.
+- **Allow WiFi sleep** saves power when idle; turn it off if the connection is unreliable.
 - Requests are queued and admitted by free memory, so several browsers or fast clicking do not crash the ESP8266.
 
 **Updates**

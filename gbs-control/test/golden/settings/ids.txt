@@ -28,6 +28,7 @@ system.oled_idle_after 30s=0 1min=1 3min=2 10min=3
 system.auto_update_check off=0 daily=1
 system.update_channel stable=0 beta=1
 system.wifi_optimize on=1 off=0
+system.wifi_allow_sleep on=1 off=0
 profiles.autoload on=1 off=0
 profiles.switch_input on=1 off=0
 profiles.startup last_used=0 defaults=1

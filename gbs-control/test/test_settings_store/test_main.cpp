@@ -29,6 +29,19 @@ void test_serialize_device_scope_only(void) {
     TEST_ASSERT_TRUE(out.find("adv.brightness=") == std::string::npos);
 }
 
+void test_wifi_sleep_default_and_device_round_trip(void) {
+    SettingsLoadReport rep;
+    loadText(SettingScope::Device, "system.wifi_optimize=on\n", rep);
+    TEST_ASSERT_EQUAL_UINT8(1, u.wifiAllowSleep);
+    u.wifiAllowSleep = 0;
+    std::string out;
+    settingsSerialize(u, SettingScope::Device, appendSink, &out);
+    TEST_ASSERT_TRUE(out.find("system.wifi_allow_sleep=off\n") != std::string::npos);
+    loadText(SettingScope::Device, out.c_str(), rep);
+    TEST_ASSERT_EQUAL_UINT8(0, u.wifiAllowSleep);
+    TEST_ASSERT_EQUAL_UINT16(0, rep.invalid);
+}
+
 void test_round_trip_profile(void) {
     u.advBrightness = 42; u.advDnr = 1; u.presetPreference = OutputBypass;
     std::string out;
@@ -276,6 +289,7 @@ int main(int, char**) {
     RUN_TEST(test_serialize_writes_ids);
     RUN_TEST(test_scope_crc_stable_across_serialisations);
     RUN_TEST(test_serialize_device_scope_only);
+    RUN_TEST(test_wifi_sleep_default_and_device_round_trip);
     RUN_TEST(test_round_trip_profile);
     RUN_TEST(test_unknown_missing_invalid_rules);
     RUN_TEST(test_old_peaking_line_is_skipped);

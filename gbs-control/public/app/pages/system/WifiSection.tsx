@@ -31,6 +31,7 @@ const ROWS: Record<string, Row> = {
   hosts: { kind: "live", ref: "menu:system/wifi/extra-hosts", icon: "dns" },
   reset: { kind: "action", ref: "menu:system/wifi/reset-to-hotspot", icon: "wifi_off" },
   optimize: { kind: "toggle", ref: "menu:system/wifi/optimize-wifi", icon: "network_check" },
+  sleep: { kind: "toggle", ref: "menu:system/wifi/allow-wifi-sleep", icon: "wifi" },
 };
 const log = (m: string) => console.debug("[wifi] " + m);
 
@@ -192,6 +193,7 @@ export function WifiSection(_: { desk: boolean }) {
         ) : null}
         <Frame row={ROWS.hostname} label="Hostname" reason={null}>{val(w?.hostname)}</Frame>
         {adv ? <RowView row={ROWS.optimize} /> : null}
+        {adv ? <RowView row={ROWS.sleep} /> : null}
         {slowOn ? <MsgRow icon="router" text={`The link is slow on WiFi channel ${slowOn}: with this picture the scaler disturbs it. Set another 2.4 GHz channel on your router (1, 6 or 11).`} /> : null}
         {adv ? (
           <Frame row={ROWS.hosts} label="Extra hosts" reason={null}>
