@@ -80,6 +80,7 @@
     SETTING(sys_auto_update,   "system.auto_update_check", Enum, autoUpdateCheck,            1,      0, 1,      Device,  APPLY_NONE,        OPT_AUTOUPD, 0, CAP_NONE) \
     SETTING(sys_update_channel, "system.update_channel", Enum, updateChannel,                GBS_FW_CHANNEL, 0, 1, Device, APPLY_NONE,     OPT_UPD_CHANNEL, 0, CAP_NONE) \
     SETTING(sys_wifi_optimize, "system.wifi_optimize",  Bool, wifiOptimize,                  1,      0, 1,      Device,  APPLY_NONE,        nullptr,     0, CAP_NONE) \
+    SETTING(sys_wifi_allow_sleep, "system.wifi_allow_sleep", Bool, wifiAllowSleep,            1,      0, 1,      Device,  APPLY_NONE,        nullptr,     0, CAP_NONE) \
     SETTING(profiles_autoload, "profiles.autoload",     Bool, profilesAutoload,              1,      0, 1,      Device,  APPLY_NONE,        nullptr,     0, CAP_NONE) \
     SETTING(profiles_switch_input, "profiles.switch_input", Bool, profilesSwitchInput,     1,      0, 1,      Device,  APPLY_NONE,        nullptr,     0, CAP_NONE) \
     SETTING(profiles_startup,  "profiles.startup",      Enum, profilesStartup,               0,      0, 1,      Device,  APPLY_NONE,        OPT_STARTUP, 0, CAP_NONE) \

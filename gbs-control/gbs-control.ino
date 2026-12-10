@@ -51,6 +51,7 @@ extern bool gSettingsPresetPending;   // pro/settings/settings-apply.cpp: preset
 #include "pro/input/input-auto.h"
 #include "pro/input/input-auto-device.h"
 #include "pro/net/wifi-tune.h"
+#include "pro/net/wifi-power.h"
 #include "pro/net/wifi-tune-device.h"
 #include "pro/net/channel-guard-device.h"
 #include "pro/net/ap-retry.h"
@@ -8246,7 +8247,7 @@ static void wifiPowerTick()
     if (WiFi.getMode() != WIFI_STA) return;
     bool active = webSocket.connectedClients(false) > 0 || netHttpConnections() > 0 || updateInProgress() || otaBusy();
     if (active || lastActive == 0) lastActive = now;
-    WiFiSleepType_t want = (now - lastActive < 30000) ? WIFI_NONE_SLEEP : WIFI_MODEM_SLEEP;
+    WiFiSleepType_t want = wifiPowerMaySleep(uopt->wifiAllowSleep, now - lastActive) ? WIFI_MODEM_SLEEP : WIFI_NONE_SLEEP;
     if (WiFi.getSleepMode() != want) WiFi.setSleepMode(want);
 }
 

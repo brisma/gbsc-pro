@@ -441,7 +441,7 @@ void test_advanced_main_menu_rows(void) {
                              rows(be, "System").c_str());
     TEST_ASSERT_EQUAL_STRING("Status pop-up, OLED idle, OLED idle after, Theme, Menu position, Pop-ups, Auto close",
                              rows(be, "System/TV and OLED menu").c_str());
-    TEST_ASSERT_EQUAL_STRING("Mode, Network, Address, Hostname, Optimize WiFi, Extra hosts, Reset to hotspot", rows(be, "System/WiFi").c_str());
+    TEST_ASSERT_EQUAL_STRING("Mode, Network, Address, Hostname, Optimize WiFi, Allow WiFi sleep, Extra hosts, Reset to hotspot", rows(be, "System/WiFi").c_str());
     TEST_ASSERT_EQUAL_STRING("Load, New profile, Save changes, Discard changes, Manage, Auto-load, Load sets input, Startup",
                              rows(be, "Profiles").c_str());
 }

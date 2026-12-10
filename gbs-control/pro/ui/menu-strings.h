@@ -157,6 +157,7 @@
     S(S_OLED_AFTER, "OLED idle after") \
     S(S_OTA_PASSWORD, "OTA password") \
     S(S_WIFI_OPTIMIZE, "Optimize WiFi") \
+    S(S_WIFI_ALLOW_SLEEP, "Allow WiFi sleep") \
     S(S_EXTRA_HOSTS, "Extra hosts") \
     S(S_MENU_MODE, "Menu mode") \
     S(S_MENU_POSITION, "Menu position") \
@@ -430,6 +431,7 @@
     S(H_OLED_AFTER, "How long without a key before the small display goes idle.") \
     S(H_OTA_PASSWORD, "Sets the password the Arduino IDE needs for WiFi uploads.") \
     S(H_WIFI_OPTIMIZE, "Picks at power-on the scaler memory clock that disturbs WiFi the least. Keep it on.") \
+    S(H_WIFI_ALLOW_SLEEP, "Saves power when idle.") \
     S(H_EXTRA_HOSTS, "Extra names the web page accepts. Add the name your router or proxy uses for the device.") \
     S(H_RESET_AP, "Forgets your WiFi network and restarts into the GBSC PRO hotspot.") \
     S(H_UPDATE, "Check for and install new firmware from the internet. Shows the installed versions.") \
