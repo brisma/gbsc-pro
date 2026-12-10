@@ -362,9 +362,23 @@ void test_scrollbar_top_middle_bottom(void) {
 
 void test_no_scrollbar_when_the_list_fits(void) {
     Scene s;
+    s.be.apply(SID_sys_menu_mode, 0); s.be.settle();
     s.key(K_MENU); s.enter("System"); s.enter("WiFi");
     TEST_ASSERT_TRUE(s.e.view().listTotal <= 7);
     TEST_ASSERT_EQUAL_STRING("       ", bar(s).c_str());
+}
+
+void test_advanced_wifi_scrollbar_with_sleep_setting(void) {
+    Scene s;
+    s.be.texts[LT_WIFI_MODE] = "Client";
+    s.key(K_MENU); s.enter("System"); s.enter("WiFi");
+    TEST_ASSERT_EQUAL_UINT8(8, s.e.view().listTotal);
+    TEST_ASSERT_EQUAL_CHAR('T', bar(s)[0]);
+    TEST_ASSERT_EQUAL_CHAR('|', bar(s)[6]);
+    s.key(K_UP);
+    TEST_ASSERT_EQUAL_CHAR('|', bar(s)[0]);
+    TEST_ASSERT_EQUAL_CHAR('T', bar(s)[6]);
+    TEST_ASSERT_TRUE(s.select("Allow WiFi sleep"));
 }
 
 void test_scrollbar_colours_follow_the_row(void) {
@@ -932,6 +946,7 @@ int main() {
     RUN_TEST(test_toast_alone_uses_the_popup_position);
     RUN_TEST(test_changed_value_keeps_the_row_colour);
     RUN_TEST(test_no_scrollbar_when_the_list_fits);
+    RUN_TEST(test_advanced_wifi_scrollbar_with_sleep_setting);
     RUN_TEST(test_scrollbar_colours_follow_the_row);
     RUN_TEST(test_menus_use_chevrons_not_rom_arrows);
     RUN_TEST(test_deep_list_with_bar_fits_the_glyph_slots);
